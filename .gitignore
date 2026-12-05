@@ -1,0 +1,13 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Dependencies (none currently — reserve)
+node_modules/
+__pycache__/
+
+# Screenshots output is committed (baseline proof), ignore temp captures
+screenshots/tmp/
+*.log
