@@ -30,8 +30,8 @@ A framework or bundler adds cost with zero benefit at this stage.
 ## Run locally
 ```bash
 cd "/home/dhon1/portfolio website"
-python3 -m http.server 8000
-# open http://localhost:8000
+python3 -m http.server 8001
+# open http://localhost:8001
 ```
 
 ## Design intent (locked for iteration)
@@ -49,6 +49,6 @@ Mifolks, Gusom, Paper, Acrobar, Madink, Dorlan, New Black, Geist, Inter.
 Current code references `Geist, Inter, Arial` but loads no webfonts (falls back to system/Arial).
 
 ## Verification
-- `curl -I http://localhost:8000/` → 200
+- `curl -I http://localhost:8001/` → 200
 - Desktop + mobile screenshots in `screenshots/`
 - No console errors expected (WebGL fallback hides canvas if unavailable)
