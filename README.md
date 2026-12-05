@@ -48,13 +48,18 @@ python3 -m http.server 8001
 Mifolks, Gusom, Paper, Acrobar, Madink, Dorlan, New Black, Geist, Inter.
 Current code references `Geist, Inter, Arial` but loads no webfonts (falls back to system/Arial).
 
-## Art animation (refined, WebGL only)
-- Sphere fixed at `C=(369,452)` — orbital `dir*50*s` and `vel`-coupled push/ripple removed.
-- Static groove `staticPush:10.0` preserves the original bend of lines around the ball.
-- Flow: travelling waves `dir*(sin(along*flowFreq-t*flowSpeed)*flowAmp + ...)` + perpendicular `cos(...)*sideAmp` — illusion of forward drift, no net deformation.
-- Sphere rotation: turntable around Y at `rotSpeed:0.25 rad/s`; diffuse/spec/rim/env lighting stays fixed, only `bands+flakes` detail rotates — coherent, natural.
+## Art animation (ball in motion, WebGL only)
+- Ball travels a small slow closed loop: `C = C0 + dir*pathAx*sin(pathWx*t) + nrm*pathAy*sin(pathWy*t+pathPh)`
+  (`±26px` along flow, `±14px` across, periods `~15s`/`~21s`) — clearly visible, stays home, no orbit look.
+- Analytic velocity `V = dC/dt` drives the trail; no mouse, no interaction.
+- Groove `staticPush:10.0` travels WITH the ball, so lines bend around it as it moves (reference brought to life).
+- Wake only behind the ball (`max(-alongV,0)`), narrow (`wakeWidth:55`), extends `~110px`, ripple
+  `sin(behind*wakeFreq-t*wakeSpeed)` flows away from the ball; gated to zero beyond `180–320px` so the far background is bit-stable.
+- Bow compression ahead (`bowAmp:2.0`) reinforces direction; both scale with speed but never snap to zero (no pulsing).
+- Ball spins while travelling: `th = t*rotSpeed + dot(C-C0,dir)*rollK` (`0.45 rad/s` + rolling coupling); lighting fixed, detail rotates.
+- Removed: fixed-sphere look AND the old global travelling waves (`flowAmp/wave` across whole image) — that was the "whole art moves weird" effect.
 - Dithering untouched: 4x4 Bayer on `gl_FragCoord.xy/dpr`, threshold `(.5-.2)`, `step()` grayscale.
-- Tune live in console: `__art.flowAmp=0`, `__art.rotSpeed=0.6`, etc. Keys: `flowAmp FlowSpeed flowFreq flowAmp2 sideAmp sideSpeed rotSpeed staticPush`.
+- Tune live: `__art.pathAx=0` (freeze path), `__art.wakeAmp=0` (no trail), `__art.rotSpeed=0.8`, etc.
 
 ## Verification
 - `curl -I http://localhost:8001/` → 200
