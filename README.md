@@ -48,6 +48,14 @@ python3 -m http.server 8001
 Mifolks, Gusom, Paper, Acrobar, Madink, Dorlan, New Black, Geist, Inter.
 Current code references `Geist, Inter, Arial` but loads no webfonts (falls back to system/Arial).
 
+## Art animation (refined, WebGL only)
+- Sphere fixed at `C=(369,452)` — orbital `dir*50*s` and `vel`-coupled push/ripple removed.
+- Static groove `staticPush:10.0` preserves the original bend of lines around the ball.
+- Flow: travelling waves `dir*(sin(along*flowFreq-t*flowSpeed)*flowAmp + ...)` + perpendicular `cos(...)*sideAmp` — illusion of forward drift, no net deformation.
+- Sphere rotation: turntable around Y at `rotSpeed:0.25 rad/s`; diffuse/spec/rim/env lighting stays fixed, only `bands+flakes` detail rotates — coherent, natural.
+- Dithering untouched: 4x4 Bayer on `gl_FragCoord.xy/dpr`, threshold `(.5-.2)`, `step()` grayscale.
+- Tune live in console: `__art.flowAmp=0`, `__art.rotSpeed=0.6`, etc. Keys: `flowAmp FlowSpeed flowFreq flowAmp2 sideAmp sideSpeed rotSpeed staticPush`.
+
 ## Verification
 - `curl -I http://localhost:8001/` → 200
 - Desktop + mobile screenshots in `screenshots/`
