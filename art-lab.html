@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080808"><link rel="icon" href="data:,"><title>Art Lab — temporary shader experiments</title>
+<style>
+:root{color-scheme:dark;--bg:#080808;--fg:#e4e4e4;--dim:#8f8f8f}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--fg)}
+body{font-family:ui-monospace,Menlo,Consolas,monospace;-webkit-font-smoothing:antialiased}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.bar{position:fixed;top:0;left:0;right:0;display:flex;gap:12px;align-items:center;padding:10px 14px;background:rgba(8,8,8,.82);border-bottom:1px solid #222;font-size:13px;z-index:2}
+.bar b{letter-spacing:.08em}
+.bar button{background:#111;color:var(--fg);border:1px solid #333;padding:6px 12px;cursor:pointer;font:inherit;font-size:12px}
+.bar button[aria-pressed="true"]{background:#e4e4e4;color:#080808;border-color:#e4e4e4}
+.bar .nm{color:var(--dim);font-size:12px}
+.panel{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;padding:10px 14px;background:rgba(8,8,8,.86);border-top:1px solid #222;font-size:12px;z-index:2}
+.panel label{display:flex;gap:8px;align-items:center;white-space:nowrap;color:var(--dim)}
+.panel label b{color:var(--fg);font-weight:400;min-width:86px}
+.panel input[type=range]{width:110px;accent-color:#e4e4e4}
+.panel output{min-width:38px;color:var(--fg)}
+.panel .hint{color:#555}
+</style></head>
+<body>
+<div class="bar"><b>ART LAB</b><span style="color:#555">temporary</span>
+<button data-exp="1" aria-pressed="true">1 · Roller</button>
+<button data-exp="2" aria-pressed="false">2 · Conveyor</button>
+<button data-exp="3" aria-pressed="false">3 · Procedural</button>
+<span class="nm" id="nm"></span></div>
+<canvas id="lab"></canvas>
+<div class="panel" id="panel">
+<label><b>Speed</b><input id="speed" type="range" min="0" max="2" step="0.01" value="1"><output id="o-speed">1.00</output></label>
+<label><b>Sphere size</b><input id="sphere" type="range" min="48" max="80" step="1" value="64"><output id="o-sphere">64</output></label>
+<label><b>Reflection</b><input id="refl" type="range" min="0" max="1" step="0.01" value="0.65"><output id="o-refl">0.65</output></label>
+<label><b>Contrast</b><input id="contrast" type="range" min="0.6" max="1.8" step="0.01" value="1.1"><output id="o-contrast">1.10</output></label>
+<label><b>Line flow</b><input id="flow" type="range" min="0" max="2" step="0.01" value="1"><output id="o-flow">1.00</output></label>
+<label><b>Dithering</b><input id="dither" type="checkbox" checked><output id="o-dither">on</output></label>
+<span class="hint">keys 1/2/3 · ?exp=1..3</span>
+</div>
+<script>
+(()=>{const q=new URLSearchParams(location.search);let exp=[1,2,3].includes(+q.get('exp'))?+q.get('exp'):1;
+const canvas=document.getElementById('lab'),gl=canvas.getContext('webgl',{antialias:false});
+const NAMES={1:'Reflective sphere rolling the diagonal (textured)',2:'Surface streams beneath a spinning sphere (textured)',3:'Procedural sphere + flowing line field, one scene (no texture)'};
+const nm=document.getElementById('nm');
+const btns=[...document.querySelectorAll('.bar button')];
+function setExp(n){exp=n;btns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.exp==n?'true':'false'));nm.textContent=NAMES[n];history.replaceState(null,'','?exp='+n);}
+btns.forEach(b=>b.onclick=()=>setExp(+b.dataset.exp));
+addEventListener('keydown',e=>{if(e.key==='1')setExp(1);if(e.key==='2')setExp(2);if(e.key==='3')setExp(3);});
+setExp(exp);
+// --- temporary controls (lab only) ---
+const P={speed:1,sphere:64,refl:.65,contrast:1.1,flow:1,dither:1};
+const bind=(id,key,fmt)=>{const el=document.getElementById(id),o=document.getElementById('o-'+id);
+const upd=()=>{P[key]=el.type==='checkbox'?(el.checked?1:0):+el.value;o.textContent=el.type==='checkbox'?(el.checked?'on':'off'):fmt(+el.value);};
+el.oninput=upd;upd();};
+bind('speed','speed',v=>v.toFixed(2));bind('sphere','sphere',v=>''+v);bind('refl','refl',v=>v.toFixed(2));
+bind('contrast','contrast',v=>v.toFixed(2));bind('flow','flow',v=>v.toFixed(2));bind('dither','dither',v=>v);
+if(!gl){document.body.innerHTML='<p style="padding:80px">WebGL unavailable.</p>';return;}
+const IW=750,IH=738;
+const vs='attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}';
+const HEAD=`precision highp float;varying vec2 v;uniform sampler2D tex;uniform vec2 cover,img;uniform float t,dpr,uRB,uRefl,uContrast,uDither,uFlow;
+float bayer(vec2 p){vec2 q=mod(floor(p),4.);float x=q.x,y=q.y;float a=mod(x+y,2.)*2.+mod(y,2.);float b=mod(floor(x/2.)+floor(y/2.),2.)*2.+mod(floor(y/2.),2.);return (a*4.+b+.5)/16.;}
+vec3 rot(vec3 v,vec3 ax,float a){return v*cos(a)+cross(ax,v)*sin(a)+ax*dot(ax,v)*(1.-cos(a));}
+vec3 metal(vec3 n,vec3 n2,float RB){
+ vec3 L=normalize(vec3(-.55,-.6,.58));float diff=max(dot(n,L),0.);vec3 H=normalize(L+vec3(0.,0.,1.));float spec=pow(max(dot(n,H),0.),44.);
+ float rim=pow(1.-n.z,2.)*max(dot(normalize(vec2(.7,.7)),n.xy),0.)*.45;
+ float env=.15*smoothstep(-.2,.9,-reflect(vec3(0.,0.,-1.),n).y);
+ float bands=(.5+.5*cos(n2.y*8.))*.07;
+ float flakes=smoothstep(.93,1.,cos(atan(n2.x,n2.z)*3.))*.10*(1.-n2.y*n2.y);
+ return vec3(clamp(.07+.4*diff+.8*spec+rim+env+(bands+flakes)*n.z,0.,1.));}
+vec3 finish(float l){l=clamp((l-.5)*uContrast+.5,0.,1.);
+ float q=clamp(l+(.5-.2)*4.*l*(1.-l),0.,1.);
+ return uDither>0.5?vec3(step(bayer(gl_FragCoord.xy/dpr),q)):vec3(q);}`;
+// EXP 1: textured roller — ball loops the diagonal, rolls without slipping, reflects lines
+const FS1=HEAD+`
+void main(){
+ vec2 P=((v-.5)*cover+.5)*img;
+ vec2 C0=vec2(390.,450.);const float R=100.;float RB=uRB;
+ vec2 dir=normalize(vec2(.62,.78));vec2 nrm=vec2(-dir.y,dir.x);
+ float w=0.35;
+ vec2 C=C0+dir*(30.*sin(w*t))+nrm*(9.*sin(2.*w*t+1.1));
+ vec2 V=dir*(30.*w*cos(w*t))+nrm*(9.*2.*w*cos(2.*w*t+1.1));
+ float spd=length(V);vec2 vhat=V/max(spd,1e-3);
+ vec2 d=P-C;float dist=length(d);
+ float alongV=dot(d,vhat);float sideL=length(d-vhat*alongV);
+ float near=exp(-pow(dist/(R*1.9),2.));
+ vec2 pos=P-d/max(dist,1.)*near*10.;
+ float motion=clamp(spd/8.,0.,1.);
+ float behind=max(-alongV,0.);
+ float gate=1.-smoothstep(180.,320.,dist);
+ float wakeM=exp(-behind/110.)*exp(-sideL*sideL/3025.)*gate;
+ pos+=vhat*(sin(behind*0.08-t*3.)*3.*wakeM*(0.35+0.65*motion)*uFlow);
+ float bowM=exp(-pow(dist/(RB+38.),2.))*exp(-sideL*sideL/7200.);
+ pos-=vhat*(bowM*2.*(0.4+0.6*motion));
+ float l=texture2D(tex,clamp(pos/img,0.,1.)).r;
+ l*=1.-0.5*(1.-smoothstep(RB,RB+8.,dist));
+ float r=dist/RB;vec3 n=vec3(d/RB,sqrt(max(1.-r*r,0.)));
+ float p=30.*sin(w*t);
+ vec3 n2=rot(n,vec3(nrm,0.),p/max(RB,1.));
+ vec3 base=metal(n,n2,RB);
+ float refl=texture2D(tex,clamp((P+n.xy*60.)/img,0.,1.)).r;
+ float fres=0.25+0.75*pow(1.-n.z,2.);
+ float ball=mix(base,vec3(refl*(0.22+0.5*base.x)),clamp(uRefl,0.,1.)*fres).x;
+ l=mix(l,ball,1.-smoothstep(RB-1.5,RB+.5,dist));
+ gl_FragColor=vec4(finish(l),1.);}`;
+// EXP 2: textured conveyor — ball fixed over the baked blob, surface streams beneath it
+const FS2=HEAD+`
+void main(){
+ vec2 P=((v-.5)*cover+.5)*img;
+ vec2 C0=vec2(390.,450.);const float R=100.;float RB=uRB;
+ vec2 dir=normalize(vec2(.62,.78));vec2 nrm=vec2(-dir.y,dir.x);
+ vec2 C=C0;
+ float travel=mod(t*7.*uFlow,9.5);
+ float gate=1.-smoothstep(140.,300.,length(P-C));
+ vec2 pos=P-dir*travel*gate;
+ vec2 d=P-C;float dist=length(d);
+ float near=exp(-pow(dist/(R*1.9),2.));
+ pos-=d/max(dist,1.)*near*10.;
+ float l=texture2D(tex,clamp(pos/img,0.,1.)).r;
+ l*=1.-0.5*(1.-smoothstep(RB,RB+8.,dist));
+ float r=dist/RB;vec3 n=vec3(d/RB,sqrt(max(1.-r*r,0.)));
+ float th=-t*(7.*uFlow/max(RB,1.))*3.;
+ vec3 n2=rot(n,vec3(nrm,0.),th);
+ vec3 base=metal(n,n2,RB);
+ float refl=texture2D(tex,clamp((P+n.xy*60.)/img,0.,1.)).r;
+ float fres=0.25+0.75*pow(1.-n.z,2.);
+ float ball=mix(base,vec3(refl*(0.22+0.5*base.x)),clamp(uRefl,0.,1.)*fres).x;
+ l=mix(l,ball,1.-smoothstep(RB-1.5,RB+.5,dist));
+ gl_FragColor=vec4(finish(l),1.);}`;
+// EXP 3: fully procedural — line field + sphere share one function, reflections coherent
+const FS3=`precision highp float;varying vec2 v;uniform vec2 cover,img;uniform float t,dpr,uRB,uRefl,uContrast,uDither,uFlow;
+float bayer(vec2 p){vec2 q=mod(floor(p),4.);float x=q.x,y=q.y;float a=mod(x+y,2.)*2.+mod(y,2.);float b=mod(floor(x/2.)+floor(y/2.),2.)*2.+mod(floor(y/2.),2.);return (a*4.+b+.5)/16.;}
+vec3 rot(vec3 v,vec3 ax,float a){return v*cos(a)+cross(ax,v)*sin(a)+ax*dot(ax,v)*(1.-cos(a));}
+float field(vec2 s){
+ float F=6.2831/9.5;
+ float warp=6.*sin(dot(s,vec2(.62,.78))*0.012+1.7)+4.*sin(dot(s,vec2(-.78,.62))*0.031+0.4);
+ float f=fract((dot(s,vec2(-.78,.62))*F+warp)/6.2831);
+ float l=smoothstep(0.0,0.055,f)*(1.-smoothstep(0.10,0.24,f));
+ l+=0.28*smoothstep(0.5,0.56,f)*(1.-smoothstep(0.56,0.70,f));
+ return clamp(l*(0.72+0.28*(s.y/738.)),0.,1.);}
+void main(){
+ vec2 P=((v-.5)*cover+.5)*img;
+ vec2 C0=vec2(390.,450.);const float R=100.;float RB=uRB;
+ vec2 dir=normalize(vec2(.62,.78));vec2 nrm=vec2(-dir.y,dir.x);
+ float travel=mod(t*7.*uFlow,9.5);
+ vec2 C=C0+dir*(22.*sin(0.30*t))+nrm*(10.*sin(0.60*t+1.0));
+ vec2 d=P-C;float dist=length(d);
+ float near=exp(-pow(dist/(R*1.9),2.));
+ vec2 nrm2=vec2(-dir.y,dir.x);
+ float swirl=38.*exp(-pow(dist/130.,2.));
+ vec2 s=P-dir*travel-d/max(dist,1.)*near*10.+nrm2*swirl*sin(dist*0.05-t*0.6)*0.35;
+ float l=field(s);
+ l*=1.-0.5*(1.-smoothstep(RB,RB+8.,dist));
+ float r=dist/RB;vec3 n=vec3(d/RB,sqrt(max(1.-r*r,0.)));
+ float th=t*0.45+dot(C-C0,dir)*0.015;
+ vec3 ax=vec3(0.,1.,0.);vec3 n2=vec3(n.x*cos(th)+n.z*sin(th),n.y,-n.x*sin(th)+n.z*cos(th));
+ vec3 L=normalize(vec3(-.55,-.6,.58));float diff=max(dot(n,L),0.);vec3 H=normalize(L+vec3(0.,0.,1.));float spec=pow(max(dot(n,H),0.),44.);
+ float rim=pow(1.-n.z,2.)*max(dot(normalize(vec2(.7,.7)),n.xy),0.)*.45;
+ float env=.15*smoothstep(-.2,.9,-reflect(vec3(0.,0.,-1.),n).y);
+ float bands=(.5+.5*cos(n2.y*8.))*.07;
+ float flakes=smoothstep(.93,1.,cos(atan(n2.x,n2.z)*3.))*.10*(1.-n2.y*n2.y);
+ float base=clamp(.05+.35*diff+.55*spec+rim+env+(bands+flakes)*n.z,0.,1.);
+ vec2 rs=P+n.xy*60.-dir*travel;
+ float refl=field(rs);
+ float fres=0.25+0.75*pow(1.-n.z,2.);
+ float ball=mix(base,refl*(0.22+0.5*base),clamp(uRefl,0.,1.)*fres);
+ l=mix(l,ball,1.-smoothstep(RB-1.5,RB+.5,dist));
+ l=clamp((l-.5)*uContrast+.5,0.,1.);
+ float q=clamp(l+(.5-.2)*4.*l*(1.-l),0.,1.);
+ vec3 c=uDither>0.5?vec3(step(bayer(gl_FragCoord.xy/dpr),q)):vec3(q);
+ gl_FragColor=vec4(c,1.);}`;
+function sh(ty,src){const s=gl.createShader(ty);gl.shaderSource(s,src);gl.compileShader(s);
+ if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
+function prog(fs){let p;try{p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));
+ gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));}catch(e){console.error(e);return null;}return p;}
+const PS=[null,prog(FS1),prog(FS2),prog(FS3)];
+if(!PS[1]&&!PS[2]&&!PS[3]){document.body.innerHTML='<p style="padding:80px">shader compile failed — see console</p>';return;}
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const tex=gl.createTexture();
+const img=new Image();
+img.onload=()=>{gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
+ for(const[k,x]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,x);
+ requestAnimationFrame(draw);};
+img.onerror=()=>{nm.textContent+=' · texture failed to load (exp 3 still works)';requestAnimationFrame(draw);};
+img.src='lab-texture.webp';
+const U={};function loc(p,n){if(!p)return null;const k=p+':'+n;if(!(k in U))U[k]=gl.getUniformLocation(p,n);return U[k];}
+let sim=2.2,last=0;
+function draw(now){requestAnimationFrame(draw);
+ const dt=last?Math.min((now-last)/1000,.05):0;last=now;sim+=dt*P.speed;
+ const p=PS[exp];if(!p)return;gl.useProgram(p);
+ const al=gl.getAttribLocation(p,'a');gl.enableVertexAttribArray(al);gl.vertexAttribPointer(al,2,gl.FLOAT,false,0,0);
+ const r=Math.min(devicePixelRatio||1,1.5),w=Math.max(1,Math.round(canvas.clientWidth*r)),h=Math.max(1,Math.round(canvas.clientHeight*r));
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+ const ar=w/h,ir=IW/IH;gl.viewport(0,0,w,h);
+ const F=(n,v)=>{const l=loc(p,n);if(l)gl.uniform1f(l,v);};
+ gl.uniform2f(loc(p,'cover'),Math.min(ar/ir,1),Math.min(ir/ar,1));gl.uniform2f(loc(p,'img'),IW,IH);
+ F('t',sim);F('dpr',r);F('uRB',P.sphere);F('uRefl',P.refl);F('uContrast',P.contrast);F('uDither',P.dither);F('uFlow',P.flow);
+ gl.drawArrays(gl.TRIANGLE_STRIP,0,4);}
+})();
+</script></body></html>

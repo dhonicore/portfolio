@@ -61,6 +61,12 @@ Current code references `Geist, Inter, Arial` but loads no webfonts (falls back 
 - Dithering untouched: 4x4 Bayer on `gl_FragCoord.xy/dpr`, threshold `(.5-.2)`, `step()` grayscale.
 - Tune live: `__art.pathAx=0` (freeze path), `__art.wakeAmp=0` (no trail), `__art.rotSpeed=0.8`, etc.
 
+## Art lab (temporary, does not touch the homepage)
+- `art-lab.html` + `lab-texture.webp` (texture bytes extracted from the homepage's inline data URI; `index.html` unchanged).
+- Open: `http://localhost:8001/art-lab.html?exp=1` (roller) · `?exp=2` (conveyor) · `?exp=3` (procedural). Tabs/buttons or keys 1/2/3 switch live.
+- Controls (lab only): Speed, Sphere size, Reflection, Contrast, Line flow, Dithering on/off.
+- Recordings: `screenshots/lab-exp{1,2,3}-1280x800.mp4` (+ `.webm`), stills `screenshots/lab-exp{1,2,3}.png`.
+
 ## Verification
 - `curl -I http://localhost:8001/` → 200
 - Desktop + mobile screenshots in `screenshots/`
