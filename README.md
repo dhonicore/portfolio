@@ -42,8 +42,8 @@ The original closed-form physics is retained: a uniform stream plus a stationary
 
 Rendering and interaction details:
 
-- Streamlines are iso-contours of the stream function rendered through the 4x4 Bayer ordered dither on the buffer pixel grid, reading as fine dots and dashes — dense near the sphere, sparse in the far field. Soft brightness pulses travel along the lines; there are no hard dash gaps.
-- Sphere shading is 25% brighter, nearby flow reaches full brightness over 2.5 sphere radii, and the far-field ambient floor is 0.25 on home and 0.06 on subpages. The final composite (lines, sphere, glow) is dithered once on the buffer grid.
+- Streamlines are iso-contours of the stream function: contour distance is measured in physical pixels via `fwidth` (1px core, soft 1px edge), then rendered through the 4x4 Bayer ordered dither on the physical pixel grid — fine dots and dashes, dense near the sphere, sparse in the far field. Soft brightness pulses travel along the lines; there are no hard dash gaps. Far dim pixels early-out before the line math; wake/falloff exps are evaluated once per pixel.
+- Sphere shading is 25% brighter with a crisp 1px edge and a thin dim rim ring just outside it, nearby flow reaches full brightness over 2.5 sphere radii, and the far-field ambient floor is 0.25 on home and 0.06 on subpages. The final composite (lines, sphere, glow) is dithered once on the physical grid.
 - Flow motion uses soft brightness pulses with depths of 0.35 near the sphere and 0.2 in the far field. Undistorted line spacing is capped to at least 8 buffer pixels.
 - The sphere is remeasured after explicit font loading on resize, route change, hover, and scroll. Canvas text metrics supply its visual diameter; `getBoundingClientRect()` supplies its layout anchor. It uses the home `o`, a subpage title period, or a hovered project marker.
 - Smooth radial-elliptical guards cap lines under text at 12% brightness. There is no rectangular text mask, tile boundary, CSS canvas mask, or inactive-sphere wake; small subpage anchors use a wide smooth wake onset.
@@ -56,7 +56,7 @@ Rendering and interaction details:
 
 ## Performance
 
-The canvas backing store uses integer pixel scales only: each buffer pixel covers `N` CSS pixels (`N = 2` by default, `3` when slow — never fractional), so `buffer = round(css / N)`. Undistorted streamline spacing is capped to at least 8 buffer pixels. On hardware renderers, a 60-frame average above 20 ms steps the divisor from 2 to 3; software renderers never adapt. Divisor changes and buffer reallocations are frozen for 600 ms around route transitions. Rendering pauses in hidden tabs.
+The canvas renders at native resolution: `buffer = round(cssSize * min(devicePixelRatio, 2))`, so 1 buffer pixel equals 1 physical screen pixel and the CSS size matches `buffer / DPR` exactly. Undistorted streamline spacing is capped to at least 8 buffer pixels. On hardware renderers, a 90-frame average above 22 ms drops to a whole divisor of 2 (never fractional); software renderers never adapt, and divisor changes are rechecked after resize or DPR change. Divisor changes and buffer reallocations are frozen for 600 ms around route transitions. Rendering pauses in hidden tabs.
 
 Runtime diagnostics are available in the browser console:
 
