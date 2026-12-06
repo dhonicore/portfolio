@@ -109,7 +109,9 @@
       background: currentColor;
     }
     main, .site-footer { position: relative; z-index: 1; }
-    .page { min-height: 100svh; }
+    .page { min-height: 100svh; will-change: opacity, transform; }
+    .page.route-fade-in { animation: routeFade 250ms ease-out; }
+    @keyframes routeFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
     .hero {
       position: relative;
       height: 100vh;
@@ -209,6 +211,7 @@
     }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
+      .page.route-fade-in { animation: none; }
     }
   </style>
 </head>
@@ -273,22 +276,73 @@
   <script>
     (() => {
       const routes = ["home", "blog", "projects"];
-      function renderRoute() {
-        const hashRoute = location.hash.slice(1);
-        const pathRoute = location.pathname.split("/").filter(Boolean)[0];
-        const requested = routes.includes(hashRoute) ? hashRoute : pathRoute;
-        const route = routes.includes(requested) ? requested : "home";
+      const paths = { home: "/", blog: "/blog/", projects: "/projects/" };
+      let current = null;
+      let pendingRoute = null;
+      function applyRoute(route, fade) {
         document.body.dataset.route = route;
-        document.querySelectorAll(".page").forEach(page => { page.hidden = page.id !== route; });
+        document.querySelectorAll(".page").forEach(page => {
+          const show = page.id === route;
+          page.hidden = !show;
+          page.classList.remove("route-fade-in");
+          if (show && fade && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            void page.offsetWidth;
+            page.classList.add("route-fade-in");
+          }
+        });
         document.querySelectorAll(".primary-nav a").forEach(link => {
           if (link.dataset.route === route) link.setAttribute("aria-current", "page");
           else link.removeAttribute("aria-current");
         });
         scrollTo(0, 0);
+        current = route;
         dispatchEvent(new CustomEvent("dhoni:route"));
       }
+      function renderRoute() {
+        const hashRoute = location.hash.slice(1);
+        const pathRoute = location.pathname.split("/").filter(Boolean)[0];
+        const requested = routes.includes(hashRoute) ? hashRoute : pathRoute;
+        const route = routes.includes(requested) ? requested : "home";
+        if (route === current) { document.body.dataset.route = route; return; }
+        applyRoute(route, false);
+      }
+      function swapTo(route) {
+        if (route === current || route === pendingRoute) return;
+        pendingRoute = route;
+        // Two rAF ticks so the first ripple frames render before any DOM work.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          pendingRoute = null;
+          try { history.pushState({ route }, "", paths[route]); } catch (e) { location.hash = route === "home" ? "/" : route; }
+          applyRoute(route, true);
+        }));
+      }
+      document.querySelectorAll(".primary-nav a").forEach(link => {
+        const route = link.dataset.route;
+        // Ripple first: capture-phase pointerdown/touchstart runs before any
+        // navigation work and synchronously seeds the shader pulse.
+        link.addEventListener("pointerdown", e => {
+          if (window.__dhoniStartRipple) window.__dhoniStartRipple(e.clientX, e.clientY);
+        }, { capture: true, passive: true });
+        link.addEventListener("touchstart", e => {
+          const t = e.touches && e.touches[0];
+          if (t && window.__dhoniStartRipple) window.__dhoniStartRipple(t.clientX, t.clientY);
+        }, { capture: true, passive: true });
+        link.addEventListener("click", e => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+          e.preventDefault();
+          swapTo(route);
+        });
+      });
+      addEventListener("popstate", renderRoute);
       addEventListener("hashchange", renderRoute);
-      renderRoute();
+      const initial = (() => {
+        const hashRoute = location.hash.slice(1);
+        const pathRoute = location.pathname.split("/").filter(Boolean)[0];
+        const requested = routes.includes(hashRoute) ? hashRoute : pathRoute;
+        return routes.includes(requested) ? requested : "home";
+      })();
+      applyRoute(initial, false);
+      window.__dhoniSwap = swapTo;
     })();
 
     (() => {
@@ -337,21 +391,22 @@
       const debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
       const renderer = debugInfo ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
       const softwareRenderer = /swiftshader|llvmpipe|software/i.test(renderer);
-      if (!gl.getExtension("OES_standard_derivatives")) { noWebGL(); return; }
+      gl.getExtension("OES_standard_derivatives");
 
       const BG = {
-        PIXEL_BUDGET: 1.2e6,
-        MIN_RENDER_SCALE: 0.45,
+        BASE_DIVISOR: 2,
+        SLOW_DIVISOR: 3,
         FRAME_BUDGET_MS: 20,
         ADAPTIVE_FRAMES: 60,
-        STREAM_DENSITY: 16,
+        STREAM_DENSITY: 13,
         DASH_FREQ: 2,
         DASH_DEPTH: 0.35,
         FLOW_SPEED: 0.55,
         WAKE: 0.92,
         WAKE_LEN: 1.35,
         WAKE_W: 0.24,
-        BRIGHT: 1,
+        BRIGHT: 0.85,
+        LINE_W: 0.06,
         FALLOFF_R2: 0.45,
         CURSOR_MAX_R: 0.24 * 1.8,
         CURSOR_EASE: 6,
@@ -371,10 +426,9 @@
         void main() { gl_Position = vec4(a, 0.0, 1.0); }
       `;
       const fragmentSource = `
-        #extension GL_OES_standard_derivatives : enable
         precision highp float;
         uniform vec2 uRes;
-        uniform float uScale, uT, uDensity, uDash, uBright, uFalloff;
+        uniform float uScale, uT, uDensity, uDash, uBright, uLineW, uFalloff;
         uniform float uDashDepth, uFloor, uAng;
         uniform vec3 uSphere, uCursor, uWake;
         uniform vec2 uCursorDir;
@@ -447,19 +501,25 @@
             fall = mix(fall, 1.0, cursorMask);
           }
 
-          // Contour distance in buffer pixels: a 1.6px solid core and a
-          // 1px smoothstep at each antialiased edge, independent of scale.
-          float phase = psi * uDensity;
-          float contourDistance = abs(fract(phase) - 0.5);
-          float distancePx = contourDistance / max(fwidth(phase), 0.00001);
-          float line = 1.0 - smoothstep(0.8, 1.8, distancePx);
+          // Dotted streamline rendering (restored): iso-contours of psi via
+          // fract distance, soft brightness pulses along phi, radial falloff
+          // (dense near the sphere, sparse far away), then 4x4 Bayer ordered
+          // dither on the buffer pixel grid. No antialiased continuous lines.
+          float lw = uLineW * mix(0.7, 1.3, near) * (1.0 - 0.55 * behind);
+          float g = abs(fract(psi * uDensity) - 0.5);
+          float line = smoothstep(0.5 - lw, 0.5, g);
           float s = 0.5 + 0.5 * sin(6.2831853 * (phi * uDash - uT));
           float pulse = smoothstep(0.15, 0.85, s);
           float depth = mix(0.2, uDashDepth, near);
           float dash = 1.0 - depth + depth * pulse;
-          float brightness = dash * fall * (1.0 - uWake.x * behind);
-          brightness *= 1.0 - 0.72 * cursorWake;
-          brightness += pulseLight * 0.55;
+          float l = line * dash * fall * (1.0 - uWake.x * behind);
+          l *= 1.0 - 0.72 * cursorWake;
+          l += line * pulseLight * 0.55;
+
+          if (uCursor.z > 0.0005) {
+            float cr = length(dc) / uCursor.z;
+            l *= 0.08 + 0.92 * smoothstep(0.82, 1.0, cr);
+          }
 
           float textGuard = 0.0;
           for (int i = 0; i < 16; i++) {
@@ -470,18 +530,10 @@
             float guard = 1.0 - smoothstep(1.15, 1.65, radialDistance);
             textGuard = max(textGuard, guard);
           }
-          brightness *= 1.0 - 0.88 * textGuard;
-
-          if (uCursor.z > 0.0005) {
-            float cr = length(dc) / uCursor.z;
-            brightness *= 0.08 + 0.92 * smoothstep(0.82, 1.0, cr);
-          }
-
-          // Quantize illumination, not edge coverage: four solid brightness
-          // levels with continuous antialiasing and no stream dithering.
-          brightness = clamp(brightness * uBright, 0.0, 1.0);
-          brightness = floor(brightness * 3.0 + 0.5) / 3.0;
-          float l = line * brightness;
+          l *= uBright;
+          float q = clamp(l + 1.2 * l * (1.0 - l), 0.0, 1.0);
+          // Cap line brightness behind text at 12% white density.
+          q *= 1.0 - 0.88 * textGuard;
 
           float sr = length(ds) / sphereRadius;
           float ball = 0.0;
@@ -496,14 +548,9 @@
             ball = clamp((0.05 + 0.45 * diffuse + 0.595 * specular + rim + environment) * 1.25, 0.0, 1.0);
           }
           float sphereMask = uSphere.z > 0.001 ? 1.0 - smoothstep(0.965, 1.0, sr) : 0.0;
-          float ditheredBall = step(bayer(gl_FragCoord.xy), ball);
-          l = mix(l, ditheredBall, sphereMask);
-
-          // Bayer is confined to the sphere and its soft surrounding glow.
           float glow = uSphere.z > 0.001 ? smoothstep(0.85, 1.0, sr) * (1.0 - smoothstep(1.0, 2.6, sr)) * 0.22 : 0.0;
-          float ditheredGlow = step(bayer(gl_FragCoord.xy), glow) * 0.3 * (1.0 - sphereMask);
-          l = max(l, ditheredGlow);
-          gl_FragColor = vec4(vec3(clamp(l, 0.0, 1.0)), 1.0);
+          float combined = max(mix(q, ball, sphereMask), glow * 0.3 * (1.0 - sphereMask));
+          gl_FragColor = vec4(vec3(step(bayer(gl_FragCoord.xy), clamp(combined, 0.0, 1.0))), 1.0);
         }
       `;
 
@@ -538,7 +585,7 @@
       const U = {
         res: uniform("uRes"), scale: uniform("uScale"), time: uniform("uT"),
         density: uniform("uDensity"), dash: uniform("uDash"), bright: uniform("uBright"),
-        falloff: uniform("uFalloff"), dashDepth: uniform("uDashDepth"),
+        lineW: uniform("uLineW"), falloff: uniform("uFalloff"), dashDepth: uniform("uDashDepth"),
         floor: uniform("uFloor"), angle: uniform("uAng"), sphere: uniform("uSphere"),
         cursor: uniform("uCursor"), wake: uniform("uWake"), cursorDir: uniform("uCursorDir"),
         textGuards: uniform("uTextGuards[0]"), textGuardCount: uniform("uTextGuardCount"), pulses: uniform("uPulses[0]")
@@ -551,12 +598,12 @@
 
       const reduceQuery = matchMedia("(prefers-reduced-motion: reduce)");
       const coarseQuery = matchMedia("(hover: none) and (pointer: coarse)");
-      let renderScale = 1;
-      let budgetScale = 1;
+      let pixelDivisor = BG.BASE_DIVISOR;
       let streamDensity = BG.STREAM_DENSITY;
       let anchorDirty = true;
       let nameNeedsFit = true;
       let sphere = { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 };
+      let sphereTarget = { ...sphere };
       const textGuards = new Float32Array(64);
       let textGuardCount = 0;
       let ambient = 0.25;
@@ -591,6 +638,18 @@
       let directionTargetX = -1, directionTargetY = 0;
       let virtualCursor = false;
 
+      const anchorRectCache = new Map();
+      function invalidateAnchorCache() { anchorRectCache.clear(); }
+      function snapshotRect(rect) {
+        return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height };
+      }
+      function cachedRect(key, element) {
+        if (anchorRectCache.has(key)) return anchorRectCache.get(key);
+        const snapshot = snapshotRect(element.getBoundingClientRect());
+        anchorRectCache.set(key, snapshot);
+        return snapshot;
+      }
+
       function toFlow(clientX, clientY) {
         const rect = canvas.getBoundingClientRect();
         const aspect = rect.width / Math.max(rect.height, 1);
@@ -600,19 +659,44 @@
         ];
       }
 
-      function measureTextGuards(height) {
-        textGuardCount = 0;
-        const elements = document.querySelectorAll([
-          ".primary-nav", ".social-links", ".name span:not(.sphere-anchor)", ".bio",
-          ".page:not([hidden]) .route-title-text", ".page:not([hidden]) .route-copy",
-          ".page:not([hidden]) .section-title", ".page:not([hidden]) .project-name",
-          ".page:not([hidden]) .project-description", ".page:not([hidden]) .project-year",
-          ".page:not([hidden]) .empty-state", ".site-footer span"
-        ].join(","));
+      // Ripple entry point: synchronous pulse seeding, called first on
+      // capture-phase pointerdown/touchstart before any navigation work.
+      function startRipple(clientX, clientY) {
+        if (reduceQuery.matches) return;
+        const point = toFlow(clientX, clientY);
+        const pulse = pulses[pulseIndex];
+        pulse.x = point[0];
+        pulse.y = point[1];
+        pulse.born = clock;
+        pulse.active = true;
+        pulseIndex = (pulseIndex + 1) % pulses.length;
+        start();
+      }
+      window.__dhoniStartRipple = startRipple;
+
+      const GUARD_SELECTOR = [
+        ".primary-nav", ".social-links", ".name span:not(.sphere-anchor)", ".bio",
+        ".page:not([hidden]) .route-title-text", ".page:not([hidden]) .route-copy",
+        ".page:not([hidden]) .section-title", ".page:not([hidden]) .project-name",
+        ".page:not([hidden]) .project-description", ".page:not([hidden]) .project-year",
+        ".page:not([hidden]) .empty-state", ".site-footer span"
+      ].join(",");
+      // Single read pass: all DOM rects are collected first, then all writes
+      // (guard array, sphere target, font size) happen afterwards.
+      function collectGuardRects(height) {
+        const elements = document.querySelectorAll(GUARD_SELECTOR);
+        const rects = [];
         for (const element of elements) {
-          if (textGuardCount >= 16) break;
+          if (rects.length >= 16) break;
           const rect = element.getBoundingClientRect();
           if (!rect.width || !rect.height || rect.bottom < 0 || rect.top > height) continue;
+          rects.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
+        }
+        return rects;
+      }
+      function writeGuardsFromRects(rects, height) {
+        textGuardCount = 0;
+        for (const rect of rects) {
           const topLeft = toFlow(rect.left, rect.top);
           const bottomRight = toFlow(rect.right, rect.bottom);
           const padding = 24 / height;
@@ -623,9 +707,15 @@
           textGuardCount++;
         }
       }
+      function measureTextGuards(height) {
+        writeGuardsFromRects(collectGuardRects(height), height);
+      }
 
+      let lastFitWidth = 0;
       function fitName(width) {
         if (!nameNeedsFit || document.getElementById("home").hidden) return;
+        if (width === lastFitWidth && name.style.fontSize) { nameNeedsFit = false; return; }
+        lastFitWidth = width;
         name.style.fontSize = "100px";
         const margin = parseFloat(getComputedStyle(name).left);
         const available = Math.max(1, width - margin * 2);
@@ -641,8 +731,8 @@
         nameNeedsFit = false;
       }
 
-      function measureGlyphSphere(target, glyph, height) {
-        const rect = target.getBoundingClientRect();
+      function measureGlyphSphere(target, glyph, height, preReadRect) {
+        const rect = preReadRect || target.getBoundingClientRect();
         if (!rect.width || !rect.height) return { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 };
         const style = getComputedStyle(target);
         const fontSize = parseFloat(style.fontSize);
@@ -670,26 +760,44 @@
         const route = document.body.dataset.route;
         ambient = route === "home" ? 0.25 : 0.06;
         if (!fontsResolved) {
-          sphere.r = 0;
+          sphereTarget = { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 };
           textGuardCount = 0;
           return;
         }
-        let target;
-        let glyph;
+        // READ PASS: collect every DOM rect before any writes.
+        const guardRects = collectGuardRects(height);
+        let target = null;
+        let glyph = "o";
+        let kind = "home-o";
+        let anchorRect = null;
         if (route === "home") {
+          // WRITE PASS first: fitting moves the glyph, so the anchor rect
+          // must be read fresh after fitting, then re-cached.
           fitName(width);
+          anchorRect = snapshotRect(anchor.getBoundingClientRect());
+          anchorRectCache.set("home-o", anchorRect);
           target = anchor;
-          glyph = "o";
-          sphereAnchorKind = "home-o";
         } else {
           nameNeedsFit = true;
           const hoveredMarker = route === "projects" && hoveredProjectRow ? hoveredProjectRow.querySelector(".project-marker") : null;
-          target = hoveredMarker || document.querySelector(`#${route} .title-period`);
-          glyph = hoveredMarker ? "o" : ".";
-          sphereAnchorKind = hoveredMarker ? "project-marker" : `${route}-period`;
+          if (hoveredMarker) {
+            anchorRect = hoveredMarker.getBoundingClientRect();
+            target = hoveredMarker;
+            glyph = "o";
+            kind = "project-marker";
+          } else {
+            const period = document.querySelector(`#${route} .title-period`);
+            anchorRect = cachedRect(`${route}-period`, period);
+            target = period;
+            glyph = ".";
+            kind = `${route}-period`;
+          }
         }
-        sphere = target ? measureGlyphSphere(target, glyph, height) : { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 };
-        measureTextGuards(height);
+        // WRITE PASS: sphere target, guard uniforms.
+        sphereAnchorKind = kind;
+        sphereTarget = target ? measureGlyphSphere(target, glyph, height, anchorRect) : { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 };
+        if (!sphereTarget.r) sphere = { ...sphereTarget };
+        writeGuardsFromRects(guardRects, height);
       }
 
       function setHoveredProject(row) {
@@ -737,14 +845,7 @@
 
       addEventListener("pointerdown", event => {
         if (reduceQuery.matches || !event.isPrimary) return;
-        const point = toFlow(event.clientX, event.clientY);
-        const pulse = pulses[pulseIndex];
-        pulse.x = point[0];
-        pulse.y = point[1];
-        pulse.born = clock;
-        pulse.active = true;
-        pulseIndex = (pulseIndex + 1) % pulses.length;
-        if (reduceQuery.matches) return;
+        startRipple(event.clientX, event.clientY);
       }, { passive: true });
 
       addEventListener("mouseout", event => { if (!event.relatedTarget) cursorTargetRadius = 0; });
@@ -759,8 +860,14 @@
         anchorDirty = true;
         if (reduceQuery.matches) start();
       }, { passive: true });
-      addEventListener("resize", () => { nameNeedsFit = true; anchorDirty = true; start(); }, { passive: true });
-      addEventListener("dhoni:route", () => { setHoveredProject(null); nameNeedsFit = true; anchorDirty = true; start(); });
+      addEventListener("resize", () => { invalidateAnchorCache(); lastFitWidth = 0; nameNeedsFit = true; anchorDirty = true; start(); }, { passive: true });
+      addEventListener("dhoni:route", () => {
+        transitionFreezeUntil = performance.now() + 600;
+        setHoveredProject(null);
+        nameNeedsFit = true;
+        anchorDirty = true;
+        start();
+      });
       function updateCursor(dt, now, aspect) {
         if (reduceQuery.matches || coarseQuery.matches) {
           cursorTargetRadius = 0;
@@ -799,17 +906,15 @@
         flowAngle = !reduceQuery.matches && coarseQuery.matches ? BG.WOBBLE_AMP * Math.sin(Math.PI * 2 * clock / BG.WOBBLE_T) : 0;
       }
 
-      function draw() {
+      let transitionFreezeUntil = 0;
+      function draw(frozen) {
         const cssWidth = Math.max(1, canvas.clientWidth);
         const cssHeight = Math.max(1, canvas.clientHeight);
-        const nextBudgetScale = Math.max(BG.MIN_RENDER_SCALE, Math.min(1, Math.sqrt(BG.PIXEL_BUDGET / (cssWidth * cssHeight))));
-        if (Math.abs(nextBudgetScale - budgetScale) > 0.0001) {
-          budgetScale = nextBudgetScale;
-          renderScale = nextBudgetScale;
-        }
-        const width = Math.max(1, Math.round(cssWidth * renderScale));
-        const height = Math.max(1, Math.round(cssHeight * renderScale));
-        if (canvas.width !== width || canvas.height !== height) {
+        // Integer pixel scales only: each buffer pixel covers N CSS pixels.
+        // During a route transition the buffer is never reallocated.
+        const width = Math.max(1, Math.round(cssWidth / pixelDivisor));
+        const height = Math.max(1, Math.round(cssHeight / pixelDivisor));
+        if (!frozen && (canvas.width !== width || canvas.height !== height)) {
           canvas.width = width;
           canvas.height = height;
         }
@@ -821,6 +926,7 @@
         gl.uniform1f(U.density, streamDensity);
         gl.uniform1f(U.dash, BG.DASH_FREQ);
         gl.uniform1f(U.bright, BG.BRIGHT);
+        gl.uniform1f(U.lineW, BG.LINE_W);
         gl.uniform1f(U.falloff, BG.FALLOFF_R2);
         gl.uniform1f(U.dashDepth, BG.DASH_DEPTH);
         gl.uniform1f(U.floor, ambient);
@@ -857,8 +963,23 @@
           flowPhase += dt * BG.FLOW_SPEED * (1 + scrollBoost);
         }
         if (anchorDirty) measureSphere();
+        // Sphere spring travel runs in parallel with the 250ms route fade.
+        // First measurement snaps; only route changes spring.
+        if (sphere.r === 0 || !sphereTarget.r) {
+          sphere = { ...sphereTarget };
+        } else if (!reduceQuery.matches && sphereTarget.r > 0) {
+          const k = dt ? 1 - Math.exp(-dt * 14) : 1;
+          sphere.x += (sphereTarget.x - sphere.x) * k;
+          sphere.y += (sphereTarget.y - sphere.y) * k;
+          sphere.r += (sphereTarget.r - sphere.r) * k;
+          sphere.cssX += (sphereTarget.cssX - sphere.cssX) * k;
+          sphere.cssY += (sphereTarget.cssY - sphere.cssY) * k;
+          sphere.diameter += (sphereTarget.diameter - sphere.diameter) * k;
+        } else {
+          sphere = { ...sphereTarget };
+        }
         updateCursor(dt, now, canvas.clientWidth / Math.max(canvas.clientHeight, 1));
-        draw();
+        draw(now < transitionFreezeUntil);
 
         if (rawFrameMs > 0 && rawFrameMs < 250) {
           recentFrames.push(rawFrameMs);
@@ -867,8 +988,8 @@
           frameNumber++;
           if (frameNumber === BG.ADAPTIVE_FRAMES) {
             averageFrameMs = frameTotal / BG.ADAPTIVE_FRAMES;
-            if (!softwareRenderer && averageFrameMs > BG.FRAME_BUDGET_MS && renderScale > BG.MIN_RENDER_SCALE) {
-              renderScale = Math.max(BG.MIN_RENDER_SCALE, renderScale * 0.9);
+            if (!softwareRenderer && performance.now() >= transitionFreezeUntil && averageFrameMs > BG.FRAME_BUDGET_MS) {
+              pixelDivisor = BG.SLOW_DIVISOR;
             }
             frameNumber = 0;
             frameTotal = 0;
@@ -902,22 +1023,25 @@
         return {
           renderer,
           softwareRenderer,
-          pixelBudget: BG.PIXEL_BUDGET,
+          pixelDivisor,
+          renderScale: 1 / pixelDivisor,
           streamDensity,
           streamSpacingBufferPx: canvas.height / (2 * streamDensity),
-          derivativesAA: true,
+          dottedLines: true,
+          ditherGrid: "buffer",
           ambient,
           textGuardCount,
           textMaskShape: "radial-elliptical",
           cssSize: [canvas.clientWidth, canvas.clientHeight],
           bufferSize: [canvas.width, canvas.height],
-          renderScale,
           averageFrameMs: mean,
           p95FrameMs: samples.length ? samples[Math.min(samples.length - 1, Math.floor(samples.length * 0.95))] : 0,
           sampleCount: samples.length,
           sphere: { ...sphere },
           sphereAnchorKind,
           activePulses: pulses.filter(pulse => pulse.active).length,
+          transitionFrozen: performance.now() < transitionFreezeUntil,
+          rippleExposed: typeof window.__dhoniStartRipple === "function",
           cursorRadius,
           idleEnabled: BG.IDLE_ENABLED,
           virtualCursor,
@@ -929,12 +1053,14 @@
         get x() { return cursorX; },
         get y() { return cursorY; },
         get r() { return cursorRadius; },
-        get scale() { return renderScale; }
+        get divisor() { return pixelDivisor; }
       };
       measureSphere();
       start();
       fontReady.then(() => {
         fontsResolved = true;
+        invalidateAnchorCache();
+        lastFitWidth = 0;
         nameNeedsFit = true;
         anchorDirty = true;
         start();

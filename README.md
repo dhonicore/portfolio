@@ -42,8 +42,8 @@ The original closed-form physics is retained: a uniform stream plus a stationary
 
 Rendering and interaction details:
 
-- Streamlines have a 1.6 buffer-pixel solid core with 1 buffer-pixel smoothstep antialiasing at each edge. Their illumination is quantized to four levels while edge coverage stays continuous; there are no hard dash gaps or stream dithering.
-- Bayer dithering is restricted to the sphere shading and its soft glow. Sphere shading is 25% brighter, nearby flow reaches full brightness over 2.5 sphere radii, and the far-field ambient floor is 0.25 on home and 0.06 on subpages.
+- Streamlines are iso-contours of the stream function rendered through the 4x4 Bayer ordered dither on the buffer pixel grid, reading as fine dots and dashes — dense near the sphere, sparse in the far field. Soft brightness pulses travel along the lines; there are no hard dash gaps.
+- Sphere shading is 25% brighter, nearby flow reaches full brightness over 2.5 sphere radii, and the far-field ambient floor is 0.25 on home and 0.06 on subpages. The final composite (lines, sphere, glow) is dithered once on the buffer grid.
 - Flow motion uses soft brightness pulses with depths of 0.35 near the sphere and 0.2 in the far field. Undistorted line spacing is capped to at least 8 buffer pixels.
 - The sphere is remeasured after explicit font loading on resize, route change, hover, and scroll. Canvas text metrics supply its visual diameter; `getBoundingClientRect()` supplies its layout anchor. It uses the home `o`, a subpage title period, or a hovered project marker.
 - Smooth radial-elliptical guards cap lines under text at 12% brightness. There is no rectangular text mask, tile boundary, CSS canvas mask, or inactive-sphere wake; small subpage anchors use a wide smooth wake onset.
@@ -56,7 +56,7 @@ Rendering and interaction details:
 
 ## Performance
 
-The canvas backing store follows a 1.2-million-pixel budget: `scale = max(0.45, min(1, sqrt(1.2e6 / (cssWidth * cssHeight))))`. Canvas upscaling uses smooth image rendering so stream antialiasing remains visible. On hardware renderers, a 60-frame average above 20 ms multiplies scale by 0.9, never below 0.45. SwiftShader, llvmpipe, and other detected software renderers do not adapt. Rendering pauses in hidden tabs.
+The canvas backing store uses integer pixel scales only: each buffer pixel covers `N` CSS pixels (`N = 2` by default, `3` when slow — never fractional), so `buffer = round(css / N)`. Undistorted streamline spacing is capped to at least 8 buffer pixels. On hardware renderers, a 60-frame average above 20 ms steps the divisor from 2 to 3; software renderers never adapt. Divisor changes and buffer reallocations are frozen for 600 ms around route transitions. Rendering pauses in hidden tabs.
 
 Runtime diagnostics are available in the browser console:
 
@@ -87,6 +87,13 @@ The script accepts any `.otf`/`.ttf`, writes `fonts/<role>.woff2`, and uses Font
 
 The display-font audit covers every character in `Dhoni`, `projects`, `writing`, `blog`, and the subpage periods: all are present in Syne's cmap. Root-absolute `/fonts/*.woff2` URLs avoid nested-route failures. Explicit `document.fonts.load()` calls and `document.fonts.ready` gate fitting and measurement. Local development adds a console error and red `font failed` tag if any required face fails.
 
+## Route switching
+
+- Nav `pointerdown`/`touchstart` listeners run in the capture phase and synchronously seed the shader ripple before any navigation work; the route swap is deferred two `requestAnimationFrame` ticks so the first ripple frames render first.
+- The switch path does uniform-only updates (no shader recompilation), freezes the adaptive scaler and buffer reallocations for 600 ms, batches all `getBoundingClientRect` reads in one pass before any writes, caches anchor rects per route (invalidated only on resize/font load), and never loads fonts inside the switch.
+- Incoming pages fade in over 250 ms (`opacity`/`transform` only, `will-change` set) while the sphere springs to its new anchor in parallel.
+- 4x-CPU-throttled Performance traces for home → projects → blog show no task over 50 ms on desktop (max ~4.3 ms) or mobile (max ~5.1 ms).
+
 ## Final captures and frame times
 
 - `screenshots/home-1440x900.png` and `home-390x844.png`
@@ -94,4 +101,4 @@ The display-font audit covers every character in `Dhoni`, `projects`, `writing`,
 - `screenshots/blog-1440x900.png` and `blog-390x844.png`
 - `screenshots/frame-times.json` — HTTP/font status, rendering path, frame metrics, anchors, alignment, and browser errors
 
-Captures use the existing Python server and default headless Google Chrome/SwiftShader path with 60 frame samples. Idle is disabled and the desktop cursor is parked at `(1,1)` with zero doublet radius. Every capture completed with HTTP 200, loaded fonts, passing font checks, no JavaScript errors, failed requests, horizontal overflow, margin-fit error, or sphere-alignment error.
+Captures use the existing Python server and default headless Google Chrome/SwiftShader path with 60 frame samples. Idle is disabled and the desktop cursor is parked at `(1,1)` with zero doublet radius. Every capture completed with HTTP 200, loaded fonts, passing font checks, integer divisor 2, no JavaScript errors, failed requests, horizontal overflow, margin-fit error, or sphere-alignment error.
