@@ -4,10 +4,13 @@ Thumbs.db
 *.swp
 *~
 
-# Dependencies (none currently — reserve)
+# Dependencies
 node_modules/
+.venv/
 __pycache__/
 
-# Screenshots output is committed (baseline proof), ignore temp captures
-screenshots/tmp/
+# Local captures
+screenshots/
+frame-times.json
 *.log
+
