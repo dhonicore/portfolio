@@ -121,9 +121,10 @@
     }
     .name {
       position: absolute;
-      bottom: clamp(28px, 4.5vh, 64px);
+      top: 50%;
       left: var(--margin);
       margin: 0;
+      transform: translateY(-50%);
       color: #fff;
       font-family: var(--font-display);
       font-size: 100px;
@@ -136,8 +137,8 @@
     .name .sphere-anchor { visibility: hidden; }
     .bio {
       position: absolute;
+      top: calc(50% + var(--name-height, 100px) / 2 + 24px);
       right: var(--margin);
-      bottom: calc(var(--name-height, 100px) + clamp(64px, 9vh, 120px));
       max-width: 420px;
       margin: 0;
       color: #cfcfcf;
@@ -196,7 +197,6 @@
       .site-header { gap: 16px; padding-top: 20px; }
       .primary-nav, .social-links { gap: 14px; }
       .hero { min-height: 620px; }
-      .name { bottom: 28px; }
       .bio { max-width: calc(100vw - 40px); }
       .home-details { padding-top: 80px; padding-bottom: 96px; }
       .detail-grid { grid-template-columns: 1fr; gap: 80px; }
@@ -395,7 +395,7 @@
         STREAM_DENSITY: 13,
 
 
-        FLOW_SPEED: 0.55,
+        FLOW_SPEED: 1.0,
         WAKE: 0.92,
         WAKE_LEN: 1.35,
         WAKE_W: 0.24,
@@ -422,7 +422,7 @@
         #extension GL_OES_standard_derivatives : enable
         precision highp float;
         uniform vec2 uRes;
-        uniform float uScale, uT, uDensity, uDash, uBright, uFalloff, uPxPerUnit;
+        uniform float uScale, uT, uDensity, uDash, uBright, uFalloff;
         uniform float uFloor, uAng;
         uniform vec3 uSphere, uCursor, uWake;
         uniform vec2 uCursorDir;
@@ -440,11 +440,12 @@
 
         // Uniform stream plus analytic doublets. psi contours are streamlines;
         // phi is the velocity potential used to advect brightness pulses.
-        // r2 clamped at a*a kills the singularity: no rings or figure-8
-        // inside a body. Callers skip the doublet entirely when a is ~0.
+        // The 1.15 decay keeps the deflection visible across the whole
+        // viewport, while k = 1 at r = R keeps each body surface a streamline.
+        const float FIELD_DECAY = 1.15;
         void doublet(vec2 d, float a, inout float psi, inout float phi) {
-          float r2 = max(dot(d, d), a * a);
-          float k = a * a / r2;
+          float r = max(length(d), a);
+          float k = pow(a / r, FIELD_DECAY);
           psi -= d.y * k;
           phi += d.x * k;
         }
@@ -477,7 +478,6 @@
 
           float wx = smoothstep(0.0, max(sphereRadius * 1.5, 0.12), ds.x);
           float behind = uSphere.z > 0.001 ? wx * exp(-max(ds.x, 0.0) / uWake.y - ds.y * ds.y / (uWake.z * uWake.z)) : 0.0;
-          psi *= 1.0 - 0.12 * behind;
 
           float cursorWake = 0.0;
           if (uCursor.z > 0.0005) {
@@ -517,14 +517,24 @@
           float distPx = abs(fract(phase) - 0.5) / fw;
           float line = 1.0 - smoothstep(0.6, 1.6, distPx);
 
-          // Comet dashes, left to right: per-line hash varies speed/offset,
-          // pow(phase,3) gives a bright head fading to an exactly-0 trough.
-          // The ambient floor scales the peak only, never the trough.
+          // Natural comet dashes. Each streamline gets its own 42-70 CSS px
+          // period (56 px base), a full-range 0..1 phase offset, a 30-60 CSS px
+          // visible length, and 140+ px/s travel with +/-15% per-line jitter.
+          // The profile is bright at the right-hand head and fades left.
           float lineIndex = floor(psi * uDensity);
           float h1 = fract(sin(lineIndex * 12.9898) * 43758.5453);
           float h2 = fract(sin(lineIndex * 78.233 + 37.719) * 12543.1234);
-          float cphase = fract(phi * uDash - uT * (1.0 + 0.15 * h1) + h2);
-          float dash = cphase * cphase * cphase;
+          float h3 = fract(sin(lineIndex * 39.425 + 11.173) * 24634.6345);
+          float h4 = fract(sin(lineIndex * 91.731 + 7.137) * 31415.9265);
+          float periodScale = 0.75 + 0.5 * h3;
+          float periodPx = 56.0 * periodScale;
+          float visiblePx = min(mix(30.0, 60.0, h4), periodPx * 0.92);
+          float visibleFrac = visiblePx / periodPx;
+          float speedPx = 165.0 * (1.0 + 0.15 * (h1 * 2.0 - 1.0));
+          float speedPhase = speedPx / periodPx;
+          float cphase = fract(phi * (uDash / periodScale) - uT * speedPhase + h2);
+          float head = (cphase - (1.0 - visibleFrac)) / visibleFrac;
+          float dash = pow(max(head, 0.0), 3.0);
           float l = line * dash * (fall + uFloor) * (1.0 - uWake.x * behind);
           l *= 1.0 - 0.72 * cursorWake;
           l += line * pulseLight * 0.55;
@@ -552,25 +562,22 @@
           // Cap line brightness behind text at 12% white density.
           q *= 1.0 - 0.88 * textGuard;
 
-          // Opaque disc: solid #fff on the lit side, Bayer-dithered shadow
-          // only on the lower-right ~35%, fading from 0 to ~60% density.
-          // No highlight spot, no halo, no glow; lines hug the disc edge.
-          float sr = length(ds) / sphereRadius;
-          float disc = 0.0;
-          if (uSphere.z > 0.001 && sr < 1.0) {
-            vec3 n = vec3(ds / sphereRadius, sqrt(max(1.0 - sr * sr, 0.0)));
-            float dsh = dot(normalize(n.xy + vec2(0.0001, 0.0)), normalize(vec2(0.62, -0.78)));
-            float sh = 0.6 * smoothstep(0.3, 0.95, dsh);
-            disc = step(sh, bayer(gl_FragCoord.xy));
+          // Solid disc: inside r < R the fill is opaque white and overrides
+          // all line math. Only the lower-right ~35% crescent receives a
+          // 4x4 Bayer shadow ramping from 0 to ~60% black density.
+          // No rim, highlight, halo or glow.
+          if (uSphere.z > 0.001) {
+            float sr = length(ds) / sphereRadius;
+            if (sr < 1.0) {
+              vec3 n = vec3(ds / sphereRadius, sqrt(max(1.0 - sr * sr, 0.0)));
+              float dsh = dot(normalize(n.xy + vec2(0.0001, 0.0)), normalize(vec2(0.62, -0.78)));
+              float shadow = 0.6 * smoothstep(0.45, 0.95, dsh);
+              float disc = step(shadow, bayer(gl_FragCoord.xy));
+              gl_FragColor = vec4(vec3(disc), 1.0);
+              return;
+            }
           }
-          // Crisp 1 physical-pixel disc edge.
-          float sphereMask = 0.0;
-          if (uSphere.z > 0.001 && sr < 1.0) {
-            float edgePx = (1.0 - sr) * sphereRadius * uPxPerUnit;
-            sphereMask = 1.0 - smoothstep(0.5, 1.5, edgePx);
-          }
-          float combined = mix(q, disc, sphereMask);
-          gl_FragColor = vec4(vec3(step(bayer(gl_FragCoord.xy), clamp(combined, 0.0, 1.0))), 1.0);
+          gl_FragColor = vec4(vec3(step(bayer(gl_FragCoord.xy), clamp(q, 0.0, 1.0))), 1.0);
         }
       `;
 
@@ -605,7 +612,7 @@
       const U = {
         res: uniform("uRes"), scale: uniform("uScale"), time: uniform("uT"),
         density: uniform("uDensity"), dash: uniform("uDash"), bright: uniform("uBright"),
-        pxPerUnit: uniform("uPxPerUnit"), falloff: uniform("uFalloff"),
+        falloff: uniform("uFalloff"),
         floor: uniform("uFloor"), angle: uniform("uAng"), sphere: uniform("uSphere"),
         cursor: uniform("uCursor"), wake: uniform("uWake"), cursorDir: uniform("uCursorDir"),
         textGuards: uniform("uTextGuards[0]"), textGuardCount: uniform("uTextGuardCount"), pulses: uniform("uPulses[0]")
@@ -966,7 +973,6 @@
         // unit spans cssHeight/2 CSS px.
         gl.uniform1f(U.dash, cssHeight / 112);
         gl.uniform1f(U.bright, BG.BRIGHT);
-        gl.uniform1f(U.pxPerUnit, height / 2);
         gl.uniform1f(U.falloff, BG.FALLOFF_R2);
         gl.uniform1f(U.floor, ambient);
         gl.uniform1f(U.angle, flowAngle);
