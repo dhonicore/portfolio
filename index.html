@@ -1150,7 +1150,12 @@
 
       function frame(now) {
         raf = 0;
-        if (document.hidden) return;
+        if (!canRender()) return;
+        const interval = 1000 / fpsCap;
+        if (previousTime && now - previousTime < interval - 1) {
+          raf = requestAnimationFrame(frame);
+          return;
+        }
         const rawFrameMs = previousTime ? now - previousTime : 0;
         const dt = previousTime ? Math.min(rawFrameMs / 1000, 0.05) : 0;
         previousTime = now;
@@ -1176,7 +1181,8 @@
           sphere = { ...sphereTarget };
         }
         // Native DPR tracking: a DPR change rechecks from native resolution.
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rawDpr = window.devicePixelRatio || 1;
+        const dpr = coarseQuery.matches || narrowQuery.matches ? Math.min(rawDpr, 2) : rawDpr;
         if (dpr !== lastDpr) {
           lastDpr = dpr;
           pixelDivisor = BG.BASE_DIVISOR;
@@ -1194,7 +1200,8 @@
           frameNumber++;
           if (frameNumber === BG.ADAPTIVE_FRAMES) {
             averageFrameMs = frameTotal / BG.ADAPTIVE_FRAMES;
-            if (!softwareRenderer && performance.now() >= transitionFreezeUntil && averageFrameMs > BG.FRAME_BUDGET_MS) {
+            const budget = Math.max(BG.FRAME_BUDGET_MS, interval + 4);
+            if (!softwareRenderer && performance.now() >= transitionFreezeUntil && averageFrameMs > budget) {
               pixelDivisor = BG.SLOW_DIVISOR;
             }
             frameNumber = 0;
@@ -1204,8 +1211,39 @@
         if (!reduceQuery.matches) raf = requestAnimationFrame(frame);
       }
 
+      let heroVisible = true;
+      let fpsCap = 60;
+      let battery = null;
+      function canRender() {
+        if (document.hidden) return false;
+        if (document.body.dataset.route === "home" && !heroVisible) return false;
+        return true;
+      }
+      function updateFpsCap() {
+        fpsCap = coarseQuery.matches || (battery && battery.charging === false) ? 30 : 60;
+      }
+      function syncLoop() {
+        if (canRender()) start();
+        else stop();
+      }
+      if (typeof navigator.getBattery === "function") {
+        navigator.getBattery().then(result => {
+          battery = result;
+          updateFpsCap();
+          if (battery.addEventListener) battery.addEventListener("chargingchange", updateFpsCap);
+        }).catch(() => updateFpsCap());
+      } else {
+        updateFpsCap();
+      }
+      const heroObserver = typeof IntersectionObserver === "function"
+        ? new IntersectionObserver(entries => {
+          heroVisible = entries[entries.length - 1].isIntersecting;
+          syncLoop();
+        }, { threshold: 0 })
+        : null;
+      if (heroObserver) heroObserver.observe(heroSection);
       function start() {
-        if (raf || document.hidden) return;
+        if (raf || !canRender()) return;
         previousTime = 0;
         raf = requestAnimationFrame(frame);
       }
@@ -1214,14 +1252,14 @@
         raf = 0;
         previousTime = 0;
       }
-      document.addEventListener("visibilitychange", () => { document.hidden ? stop() : start(); });
+      document.addEventListener("visibilitychange", syncLoop);
       reduceQuery.addEventListener("change", () => {
         cursorRadius = 0;
         pulses.forEach(pulse => { pulse.active = false; });
         stop();
         start();
       });
-      coarseQuery.addEventListener("change", () => { cursorRadius = 0; });
+      coarseQuery.addEventListener("change", () => { cursorRadius = 0; updateFpsCap(); syncLoop(); });
       narrowQuery.addEventListener("change", () => { updateFlowFade(); anchorDirty = true; start(); });
 
       window.__bgMetrics = () => {
@@ -1254,7 +1292,11 @@
           idleEnabled: BG.IDLE_ENABLED,
           virtualCursor,
           reducedMotion: reduceQuery.matches,
-          coarsePointer: coarseQuery.matches
+          coarsePointer: coarseQuery.matches,
+          fpsCap,
+          heroVisible,
+          batterySupported: typeof navigator.getBattery === "function",
+          batteryCharging: battery ? battery.charging : null
         };
       };
       window.__bgState = {
