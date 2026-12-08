@@ -108,15 +108,18 @@
       inset: 0 0 auto;
       z-index: 3;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 24px;
+      gap: 8px 24px;
       padding: 24px var(--margin) 0;
       font-size: 16px;
       line-height: 1.4;
       text-shadow: 0 0 16px #000;
     }
     .primary-nav, .social-links { display: flex; align-items: center; gap: 24px; }
+    .social-links { margin-left: auto; }
+    .freelance { color: var(--quiet); font-size: 13px; white-space: nowrap; }
     .primary-nav a, .social-links a { position: relative; color: var(--muted); }
     .primary-nav a[aria-current="page"] { color: #fff; }
     .primary-nav a[aria-current="page"]::after {
@@ -300,6 +303,8 @@
       <a href="/projects/" data-route="projects">projects</a>
     </nav>
     <nav class="social-links" aria-label="social links">
+      <a class="contact-email" data-contact-email href="mailto:hi@your-email.dev" hidden></a>
+      <span class="freelance">open for freelance</span>
       <a href="https://github.com/dhonicore" target="_blank" rel="noopener">github</a>
     </nav>
   </header>
@@ -309,7 +314,7 @@
         <div class="hero-lockup">
           <h1 class="name" aria-label="Dhoni"><span aria-hidden="true">D</span><span aria-hidden="true">h</span><span class="sphere-anchor" aria-hidden="true">o</span><span aria-hidden="true">n</span><span aria-hidden="true">i</span></h1>
           <!-- TODO: approve this draft bio. -->
-          <p class="bio">design engineer. bengaluru.<br>i build agents and interfaces with care.</p>
+          <p class="bio">design engineer. bengaluru.<br>ships LLM agents + the UI around them.</p>
         </div>
       </div>
       <div class="home-details">
@@ -347,8 +352,17 @@
     </section>
   </main>
   <footer class="site-footer"><span>© 2026 dhoni</span><span>bengaluru, india</span></footer>
+  <script src="/config.js"></script>
   <script>
     (() => {
+      const contact = window.PORTFOLIO_CONFIG;
+      if (contact && contact.EMAIL) {
+        document.querySelectorAll("[data-contact-email]").forEach(link => {
+          link.href = `mailto:${contact.EMAIL}`;
+          link.textContent = contact.EMAIL;
+          link.hidden = false;
+        });
+      }
       const routes = ["home", "blog", "projects"];
       const paths = { home: "/", blog: "/blog/", projects: "/projects/" };
       const RIPPLE_MS = 250;
