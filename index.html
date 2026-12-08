@@ -201,6 +201,25 @@
     .project-marker { grid-column: 3; grid-row: 1 / span 2; align-self: center; justify-self: end; font-size: 24px; line-height: 1; }
     .project-row.is-sphere-hovered .project-marker { visibility: hidden; }
     a.project-row:hover .project-name { text-decoration: underline; text-underline-offset: 5px; }
+    .project-tooltip {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 5;
+      display: -webkit-box;
+      max-width: 240px;
+      padding: 8px 10px;
+      border: 1px solid #333;
+      background: rgba(0, 0, 0, .92);
+      color: #ededed;
+      font-size: 14px;
+      line-height: 1.35;
+      pointer-events: none;
+      transform: translateX(-50%);
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
     .empty-state { margin: 0; padding: 24px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); color: var(--muted); font-size: var(--t-body); line-height: 1.5; }
     .route { min-height: 100svh; padding: clamp(144px, 20vh, 220px) var(--margin) 120px; }
     .route-inner { max-width: 760px; overflow-x: clip; }
@@ -313,8 +332,10 @@
     (() => {
       const routes = ["home", "blog", "projects"];
       const paths = { home: "/", blog: "/blog/", projects: "/projects/" };
+      const RIPPLE_MS = 250;
       let current = null;
       let pendingRoute = null;
+      let navigationTimer = 0;
       function applyRoute(route, fade) {
         document.body.dataset.route = route;
         document.querySelectorAll(".page").forEach(page => {
@@ -345,12 +366,16 @@
       function swapTo(route) {
         if (route === current || route === pendingRoute) return;
         pendingRoute = route;
-        // Two rAF ticks so the first ripple frames render before any DOM work.
-        requestAnimationFrame(() => requestAnimationFrame(() => {
+        clearTimeout(navigationTimer);
+        const navigate = () => {
+          navigationTimer = 0;
+          if (pendingRoute !== route) return;
           pendingRoute = null;
           try { history.pushState({ route }, "", paths[route]); } catch (e) { location.hash = route === "home" ? "/" : route; }
           applyRoute(route, true);
-        }));
+        };
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) navigate();
+        else navigationTimer = setTimeout(navigate, RIPPLE_MS);
       }
       document.querySelectorAll(".primary-nav a").forEach(link => {
         const route = link.dataset.route;
@@ -366,6 +391,10 @@
         link.addEventListener("click", e => {
           if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
           e.preventDefault();
+          if (e.detail === 0 && window.__dhoniStartRipple) {
+            const rect = link.getBoundingClientRect();
+            window.__dhoniStartRipple(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          }
           swapTo(route);
         });
       });
@@ -681,6 +710,7 @@
       let textGuardCount = 0;
       let ambient = 0.25;
       let hoveredProjectRow = null;
+      let focusPreview = null;
       let sphereAnchorKind = "home-o";
       let clock = 0;
       let flowPhase = 0;
@@ -849,6 +879,12 @@
         }
         // READ PASS: collect every DOM rect before any writes.
         const guardRects = collectGuardRects(height);
+        if (focusPreview) {
+          sphereAnchorKind = "nav-focus";
+          sphereTarget = { ...focusPreview };
+          writeGuardsFromRects(guardRects, height);
+          return;
+        }
         let target = null;
         let glyph = "o";
         let kind = "home-o";
@@ -889,24 +925,79 @@
         hoveredProjectRow = row;
         if (hoveredProjectRow) hoveredProjectRow.classList.add("is-sphere-hovered");
         anchorDirty = true;
+        updateProjectTooltip(row);
         start();
       }
-      document.querySelectorAll("#projects .project-row").forEach(row => {
+      const tooltip = document.createElement("div");
+      tooltip.className = "project-tooltip";
+      tooltip.id = "project-tooltip";
+      tooltip.setAttribute("role", "tooltip");
+      tooltip.hidden = true;
+      document.body.appendChild(tooltip);
+      function hideProjectTooltip() { tooltip.hidden = true; }
+      function positionTooltip() {
+        if (tooltip.hidden) return;
+        const margin = 12;
+        const half = tooltip.offsetWidth / 2;
+        const x = Math.min(innerWidth - half - margin, Math.max(half + margin, sphere.cssX));
+        const y = Math.min(innerHeight - tooltip.offsetHeight - margin, sphere.cssY + sphere.diameter / 2 + 12);
+        tooltip.style.left = `${x}px`;
+        tooltip.style.top = `${y}px`;
+      }
+      function updateProjectTooltip(row) {
+        if (!row || document.body.dataset.route !== "projects" || focusPreview) { hideProjectTooltip(); return; }
+        const description = row.querySelector(".project-description");
+        const text = description ? description.textContent.trim() : "";
+        if (!text) { hideProjectTooltip(); return; }
+        tooltip.textContent = text;
+        tooltip.hidden = false;
+        positionTooltip();
+      }
+      function clearFocusPreview() {
+        if (!focusPreview) return;
+        focusPreview = null;
+        anchorDirty = true;
+        if (hoveredProjectRow) updateProjectTooltip(hoveredProjectRow);
+        start();
+      }
+      function setFocusPreview(link) {
+        const rect = link.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const cssX = rect.left + rect.width / 2;
+        const cssY = rect.top + rect.height / 2;
+        const diameter = Math.max(10, rect.height * 0.6);
+        const point = toFlow(cssX, cssY);
+        focusPreview = { x: point[0], y: point[1], r: diameter / Math.max(canvas.clientHeight, 1), cssX, cssY, diameter };
+        anchorDirty = true;
+        hideProjectTooltip();
+        start();
+      }
+      function wireProjectRow(row) {
         row.addEventListener("pointerenter", () => setHoveredProject(row));
         row.addEventListener("pointerleave", () => setHoveredProject(null));
+        row.addEventListener("focusin", event => {
+          if (event.target.matches(":focus-visible")) setHoveredProject(row);
+        });
+        row.addEventListener("focusout", event => {
+          if (!row.contains(event.relatedTarget)) setHoveredProject(null);
+        });
+      }
+      document.querySelectorAll(".project-row").forEach(wireProjectRow);
+      document.querySelectorAll(".primary-nav a").forEach(link => {
+        link.addEventListener("focus", () => {
+          if (link.matches(":focus-visible")) setFocusPreview(link);
+        });
+        link.addEventListener("blur", clearFocusPreview);
       });
 
       // DEV placeholders: real project rows only exist on localhost.
       // Production renders "shipping soon." instead.
       if (isDev) {
-        const devRow = (name) => `<li><div class="project-row"><span class="project-name">${name}</span><span class="project-description">todo — add project details.</span><span class="project-year">todo</span><span class="project-marker" aria-hidden="true">o</span></div></li>`;
+        const devRow = (name) => `<li><div class="project-row" tabindex="0"><span class="project-name">${name}</span><span class="project-description">todo — add project details.</span><span class="project-year">todo</span><span class="project-marker" aria-hidden="true">o</span></div></li>`;
         document.querySelectorAll("[data-dev-rows]").forEach(list => {
           list.hidden = false;
           list.innerHTML = devRow("project one") + devRow("project two");
-          list.querySelectorAll(".project-row").forEach(row => {
-            row.addEventListener("pointerenter", () => setHoveredProject(row));
-            row.addEventListener("pointerleave", () => setHoveredProject(null));
-          });
+          list.querySelectorAll(".project-row").forEach(wireProjectRow);
         });
         document.querySelectorAll("[data-shipping]").forEach(el => { el.hidden = true; });
       }
@@ -965,6 +1056,7 @@
       addEventListener("resize", () => { invalidateAnchorCache(); lastFitWidth = 0; pixelDivisor = BG.BASE_DIVISOR; frameNumber = 0; frameTotal = 0; nameNeedsFit = true; anchorDirty = true; start(); }, { passive: true });
       addEventListener("dhoni:route", () => {
         transitionFreezeUntil = performance.now() + 600;
+        focusPreview = null;
         setHoveredProject(null);
         nameNeedsFit = true;
         anchorDirty = true;
@@ -1092,6 +1184,7 @@
           frameTotal = 0;
         }
         updateCursor(dt, now, canvas.clientWidth / Math.max(canvas.clientHeight, 1));
+        positionTooltip();
         draw(now < transitionFreezeUntil, dpr);
 
         if (rawFrameMs > 0 && rawFrameMs < 250) {
