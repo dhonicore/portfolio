@@ -116,17 +116,22 @@
     @keyframes routeFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
     .hero {
       position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
       height: 100vh;
       height: 100svh;
       min-height: 560px;
+      padding-top: 12vh;
       overflow: hidden;
     }
+    .hero-lockup { position: relative; width: 100%; }
     .name {
-      position: absolute;
-      top: 50%;
+      position: relative;
       left: var(--margin);
+      width: fit-content;
       margin: 0;
-      transform: translateY(-50%);
       color: #fff;
       font-family: var(--font-display);
       font-size: 100px;
@@ -138,11 +143,9 @@
     .name span { display: inline-block; }
     .name .sphere-anchor { visibility: hidden; }
     .bio {
-      position: absolute;
-      top: calc(50% + var(--name-height, 100px) / 2 + 24px);
-      right: var(--margin);
+      position: relative;
       max-width: 420px;
-      margin: 0;
+      margin: calc(0.75em - var(--name-baseline-bottom, 0px)) var(--margin) 0 auto;
       color: #e0e0e0;
       font-size: clamp(18px, 1.6vw, 20px);
       line-height: 1.5;
@@ -150,8 +153,14 @@
       text-shadow: 0 0 20px #000;
     }
     .home-details { padding: 120px var(--margin) 144px; background: #000; }
-    .detail-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: clamp(64px, 10vw, 180px); }
-    .detail-grid > section { min-width: 0; }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      column-gap: var(--margin);
+    }
+    .detail-grid > section { min-width: 0; overflow-x: clip; }
+    .detail-grid > section:nth-child(1) { grid-column: 1 / span 6; }
+    .detail-grid > section:nth-child(2) { grid-column: 7 / span 6; }
     .section-title, .route-title {
       margin: 0 0 24px;
       font-family: var(--font-display);
@@ -194,7 +203,7 @@
     a.project-row:hover .project-name { text-decoration: underline; text-underline-offset: 5px; }
     .empty-state { margin: 0; padding: 24px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); color: var(--muted); font-size: var(--t-body); line-height: 1.5; }
     .route { min-height: 100svh; padding: clamp(144px, 20vh, 220px) var(--margin) 120px; }
-    .route-inner { max-width: 760px; }
+    .route-inner { max-width: 760px; overflow-x: clip; }
     .route-title { font-size: clamp(72px, 12vw, 200px); }
     .route-title span { display: inline-block; }
     .title-period { visibility: hidden; }
@@ -210,14 +219,26 @@
       color: var(--quiet);
       font-size: 14px;
     }
+    @media (max-width: 1023px) {
+      .detail-grid { grid-template-columns: 1fr; row-gap: 80px; }
+      .detail-grid > section:nth-child(1),
+      .detail-grid > section:nth-child(2) { grid-column: 1 / -1; }
+    }
+    @media (max-width: 767px) {
+      .hero { min-height: 100svh; padding-top: 12vh; }
+      .hero-lockup { display: flex; flex-direction: column; justify-content: center; }
+      .name { left: var(--margin); }
+      .bio { max-width: calc(100vw - var(--margin) * 2); }
+      #flow { transition: opacity .45s linear; }
+      body.scrolled-past-hero #flow { opacity: .35; }
+      .home-details { background: transparent; }
+    }
     @media (max-width: 700px) {
       :root { --t-display: clamp(56px, 18vw, 72px); }
       .site-header { gap: 16px; padding-top: 20px; font-size: 15px; }
       .primary-nav, .social-links { gap: 14px; }
-      .hero { min-height: 620px; }
       .bio { max-width: calc(100vw - 40px); }
       .home-details { padding-top: 80px; padding-bottom: 96px; }
-      .detail-grid { grid-template-columns: 1fr; gap: 80px; }
       .project-row { gap: 8px 16px; }
       .project-description { max-width: 300px; }
       .route { padding-top: 128px; }
@@ -247,9 +268,11 @@
   <main>
     <section id="home" class="page">
       <div class="hero">
-        <h1 class="name" aria-label="Dhoni"><span aria-hidden="true">D</span><span aria-hidden="true">h</span><span class="sphere-anchor" aria-hidden="true">o</span><span aria-hidden="true">n</span><span aria-hidden="true">i</span></h1>
-        <!-- TODO: approve this draft bio. -->
-        <p class="bio">design engineer. bengaluru.<br>i build agents and interfaces with care.</p>
+        <div class="hero-lockup">
+          <h1 class="name" aria-label="Dhoni"><span aria-hidden="true">D</span><span aria-hidden="true">h</span><span class="sphere-anchor" aria-hidden="true">o</span><span aria-hidden="true">n</span><span aria-hidden="true">i</span></h1>
+          <!-- TODO: approve this draft bio. -->
+          <p class="bio">design engineer. bengaluru.<br>i build agents and interfaces with care.</p>
+        </div>
       </div>
       <div class="home-details">
         <div class="detail-grid">
@@ -412,6 +435,8 @@
         FRAME_BUDGET_MS: 22,
         ADAPTIVE_FRAMES: 90,
         STREAM_DENSITY: 13,
+        MOBILE_DENSITY_SCALE: 1.6,
+        MOBILE_DASH_SCALE: 0.6,
 
 
         FLOW_SPEED: 1.0,
@@ -441,7 +466,7 @@
         #extension GL_OES_standard_derivatives : enable
         precision highp float;
         uniform vec2 uRes;
-        uniform float uScale, uT, uDensity, uDash, uBright, uFalloff;
+        uniform float uScale, uT, uDensity, uDash, uDashLen, uBright, uFalloff;
         uniform float uFloor, uAng;
         uniform vec3 uSphere, uCursor, uWake;
         uniform vec2 uCursorDir;
@@ -547,7 +572,7 @@
           float h4 = fract(sin(lineIndex * 91.731 + 7.137) * 31415.9265);
           float periodScale = 0.75 + 0.5 * h3;
           float periodPx = 56.0 * periodScale;
-          float visiblePx = min(mix(30.0, 60.0, h4), periodPx * 0.92);
+          float visiblePx = min(mix(30.0, 60.0, h4) * uDashLen, periodPx * 0.92);
           float visibleFrac = visiblePx / periodPx;
           float speedPx = 165.0 * (1.0 + 0.15 * (h1 * 2.0 - 1.0));
           float speedPhase = speedPx / periodPx;
@@ -630,7 +655,7 @@
       const uniform = name => gl.getUniformLocation(program, name);
       const U = {
         res: uniform("uRes"), scale: uniform("uScale"), time: uniform("uT"),
-        density: uniform("uDensity"), dash: uniform("uDash"), bright: uniform("uBright"),
+        density: uniform("uDensity"), dash: uniform("uDash"), dashLen: uniform("uDashLen"), bright: uniform("uBright"),
         falloff: uniform("uFalloff"),
         floor: uniform("uFloor"), angle: uniform("uAng"), sphere: uniform("uSphere"),
         cursor: uniform("uCursor"), wake: uniform("uWake"), cursorDir: uniform("uCursorDir"),
@@ -644,6 +669,8 @@
 
       const reduceQuery = matchMedia("(prefers-reduced-motion: reduce)");
       const coarseQuery = matchMedia("(hover: none) and (pointer: coarse)");
+      const narrowQuery = matchMedia("(max-width: 767px)");
+      const heroSection = document.querySelector(".hero");
       let pixelDivisor = BG.BASE_DIVISOR;
       let streamDensity = BG.STREAM_DENSITY;
       let anchorDirty = true;
@@ -773,7 +800,16 @@
         name.style.fontSize = `${fontSize}px`;
         fontSize *= available / Math.max(name.getBoundingClientRect().width, 1);
         name.style.fontSize = `${fontSize}px`;
-        document.documentElement.style.setProperty("--name-height", `${name.getBoundingClientRect().height}px`);
+        const rect = name.getBoundingClientRect();
+        document.documentElement.style.setProperty("--name-height", `${rect.height}px`);
+        const style = getComputedStyle(name);
+        const fontSizePx = parseFloat(style.fontSize);
+        metricsContext.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const metrics = metricsContext.measureText("Dhoni");
+        const fontAscent = metrics.fontBoundingBoxAscent || fontSizePx * 0.8;
+        const fontDescent = metrics.fontBoundingBoxDescent || fontSizePx * 0.2;
+        const baselineFromTop = (rect.height - fontAscent - fontDescent) * 0.5 + fontAscent;
+        document.documentElement.style.setProperty("--name-baseline-bottom", `${Math.max(0, rect.height - baselineFromTop)}px`);
         nameNeedsFit = false;
       }
 
@@ -912,6 +948,9 @@
 
       addEventListener("mouseout", event => { if (!event.relatedTarget) cursorTargetRadius = 0; });
       addEventListener("blur", () => { cursorTargetRadius = 0; });
+      function updateFlowFade() {
+        document.body.classList.toggle("scrolled-past-hero", heroSection.offsetHeight > 0 && scrollY > heroSection.offsetHeight * 0.9);
+      }
       addEventListener("scroll", () => {
         const now = performance.now();
         const dt = Math.max((now - previousScrollTime) / 1000, 0.001);
@@ -920,6 +959,7 @@
         previousScrollY = scrollY;
         previousScrollTime = now;
         anchorDirty = true;
+        updateFlowFade();
         if (reduceQuery.matches) start();
       }, { passive: true });
       addEventListener("resize", () => { invalidateAnchorCache(); lastFitWidth = 0; pixelDivisor = BG.BASE_DIVISOR; frameNumber = 0; frameTotal = 0; nameNeedsFit = true; anchorDirty = true; start(); }, { passive: true });
@@ -928,6 +968,7 @@
         setHoveredProject(null);
         nameNeedsFit = true;
         anchorDirty = true;
+        updateFlowFade();
         start();
       });
       function updateCursor(dt, now, aspect) {
@@ -986,11 +1027,11 @@
         gl.uniform2f(U.res, cssWidth, cssHeight);
         gl.uniform1f(U.scale, width / cssWidth);
         gl.uniform1f(U.time, flowPhase);
-        streamDensity = Math.min(BG.STREAM_DENSITY, height / 16);
+        streamDensity = Math.min(BG.STREAM_DENSITY * (narrowQuery.matches ? BG.MOBILE_DENSITY_SCALE : 1), height / 16);
         gl.uniform1f(U.density, streamDensity);
-        // Comet period ~56 CSS px: dash cycles per flow unit, and one flow
-        // unit spans cssHeight/2 CSS px.
+        // Comet period ~56 CSS px, shortened on narrow screens.
         gl.uniform1f(U.dash, cssHeight / 112);
+        gl.uniform1f(U.dashLen, narrowQuery.matches ? BG.MOBILE_DASH_SCALE : 1);
         gl.uniform1f(U.bright, BG.BRIGHT);
         gl.uniform1f(U.falloff, BG.FALLOFF_R2);
         gl.uniform1f(U.floor, ambient);
@@ -1088,6 +1129,7 @@
         start();
       });
       coarseQuery.addEventListener("change", () => { cursorRadius = 0; });
+      narrowQuery.addEventListener("change", () => { updateFlowFade(); anchorDirty = true; start(); });
 
       window.__bgMetrics = () => {
         const samples = recentFrames.slice(-120).sort((a, b) => a - b);
@@ -1129,6 +1171,7 @@
         get divisor() { return pixelDivisor; }
       };
       measureSphere();
+      updateFlowFade();
       start();
       fontReady.then(() => {
         fontsResolved = true;
