@@ -4,19 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#000000">
-  <meta name="description" content="design engineer in bengaluru. i build agents and interfaces with care.">
+  <meta name="description" content="Design engineer in Bengaluru building LLM agents and the interfaces around them.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Dhoni">
-  <meta property="og:description" content="design engineer in bengaluru. i build agents and interfaces with care.">
+  <meta property="og:title" content="Dhoni - design engineer, Bengaluru">
+  <meta property="og:description" content="Design engineer in Bengaluru building LLM agents and the interfaces around them.">
   <meta property="og:image" content="/og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Dhoni wordmark on black">
   <meta property="og:site_name" content="Dhoni">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Dhoni">
-  <meta name="twitter:description" content="design engineer in bengaluru. i build agents and interfaces with care.">
+  <meta name="twitter:title" content="Dhoni - design engineer, Bengaluru">
+  <meta name="twitter:description" content="Design engineer in Bengaluru building LLM agents and the interfaces around them.">
   <meta name="twitter:image" content="/og.png">
+  <meta name="twitter:image:alt" content="Dhoni wordmark on black">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/display.woff2" as="font" type="font/woff2" crossorigin>
-  <title>Dhoni</title>
+  <title>Dhoni - design engineer, Bengaluru</title>
   <style>
     @font-face {
       font-family: "dhoni display";
@@ -73,7 +78,20 @@
       text-rendering: optimizelegibility;
     }
     a { color: inherit; text-decoration: none; }
-    a:focus-visible { outline: 1px solid #fff; outline-offset: 5px; }    a:hover { color: #fff; }
+    a:focus-visible, .project-row:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+    main:focus { outline: none; }
+    .skip-link {
+      position: fixed;
+      top: 12px;
+      left: var(--margin);
+      z-index: 10;
+      padding: 8px 12px;
+      background: #000;
+      color: #fff;
+      font-size: 16px;
+      transform: translateY(-200%);
+    }
+    .skip-link:focus-visible { transform: none; }    a:hover { color: #fff; }
     [hidden] { display: none !important; }
     #flow {
       position: fixed;
@@ -274,6 +292,7 @@
 </head>
 <body>
   <canvas id="flow" aria-hidden="true"></canvas>
+  <a class="skip-link" href="#main">skip to content</a>
   <header class="site-header">
     <nav class="primary-nav" aria-label="main navigation">
       <a href="/" data-route="home" aria-current="page">home</a>
@@ -284,7 +303,7 @@
       <a href="https://github.com/dhonicore" target="_blank" rel="noopener">github</a>
     </nav>
   </header>
-  <main>
+  <main id="main" tabindex="-1">
     <section id="home" class="page">
       <div class="hero">
         <div class="hero-lockup">
@@ -499,7 +518,7 @@
         uniform float uFloor, uAng;
         uniform vec3 uSphere, uCursor, uWake;
         uniform vec2 uCursorDir;
-        uniform vec4 uTextGuards[16];
+        uniform vec4 uTextGuards[24];
         uniform int uTextGuardCount;
         uniform vec4 uPulses[3];
 
@@ -622,7 +641,7 @@
           }
 
           float textGuard = 0.0;
-          for (int i = 0; i < 16; i++) {
+          for (int i = 0; i < 24; i++) {
             if (i >= uTextGuardCount) break;
             vec2 center = uTextGuards[i].xy;
             vec2 radii = max(uTextGuards[i].zw, vec2(0.0001));
@@ -632,8 +651,9 @@
           }
           l *= uBright;
           float q = clamp(l + 1.2 * l * (1.0 - l), 0.0, 1.0);
-          // Cap line brightness behind text at 12% white density.
-          q *= 1.0 - 0.88 * textGuard;
+          // Cap line brightness behind text at 6% white density. The dimmest
+          // copy (#858585) clears 4.5:1 against the guarded field.
+          q *= 1.0 - 0.94 * textGuard;
 
           // Solid disc: inside r < R the fill is opaque white and overrides
           // all line math. Only the lower-right ~35% crescent receives a
@@ -706,7 +726,7 @@
       let nameNeedsFit = true;
       let sphere = { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 };
       let sphereTarget = { ...sphere };
-      const textGuards = new Float32Array(64);
+      const textGuards = new Float32Array(96);
       let textGuardCount = 0;
       let ambient = 0.25;
       let hoveredProjectRow = null;
@@ -780,7 +800,8 @@
       const GUARD_SELECTOR = [
         ".primary-nav", ".social-links", ".name span:not(.sphere-anchor)", ".bio",
         ".page:not([hidden]) .route-title-text", ".page:not([hidden]) .route-copy",
-        ".page:not([hidden]) .section-title", ".page:not([hidden]) .project-name",
+        ".page:not([hidden]) .section-title", ".page:not([hidden]) .section-lead",
+        ".page:not([hidden]) .project-name",
         ".page:not([hidden]) .project-description", ".page:not([hidden]) .project-year",
         ".page:not([hidden]) .empty-state", ".site-footer span"
       ].join(",");
@@ -790,7 +811,7 @@
         const elements = document.querySelectorAll(GUARD_SELECTOR);
         const rects = [];
         for (const element of elements) {
-          if (rects.length >= 16) break;
+          if (rects.length >= 24) break;
           const rect = element.getBoundingClientRect();
           if (!rect.width || !rect.height || rect.bottom < 0 || rect.top > height) continue;
           rects.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
