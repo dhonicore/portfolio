@@ -16,3 +16,6 @@ frame-times.json
 
 .vercel
 .env*
+
+# Browser test artifacts
+.playwright-mcp/
