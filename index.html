@@ -144,20 +144,24 @@
     main, .site-footer { position: relative; z-index: 1; }
     .page { min-height: 100svh; will-change: opacity, transform; }
     .page.route-fade-in { animation: routeFade 250ms ease-out; }
-    @keyframes routeFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    @keyframes routeFade { from { opacity: 0; } to { opacity: 1; } }
     .hero {
       position: relative;
       display: flex;
       flex-direction: column;
       justify-content: center;
       min-height: 100svh;
-      padding: var(--nav-h) var(--gutter) 6vh;
+      padding-top: var(--nav-h);
+      padding-bottom: 8vh;
+      padding-inline: var(--gutter);
       overflow: hidden;
     }
-    .hero-lockup { position: relative; width: 100%; }
-    .wordmark-wrap { width: 100%; margin-top: 0; }
+    .hero-content {
+      position: static;
+      transform: none;
+      width: 100%;
+    }
     .name {
-      position: relative;
       width: fit-content;
       margin: 0;
       color: #fff;
@@ -171,9 +175,8 @@
     .name span { display: inline-block; }
     .name .sphere-anchor { visibility: hidden; }
     .bio {
-      position: relative;
       max-width: 420px;
-      margin: calc(0.75em - var(--name-baseline-bottom, 0px)) 0 0 auto;
+      margin: 0 0 0 auto;
       color: #e0e0e0;
       font-size: clamp(18px, 1.6vw, 20px);
       line-height: 1.5;
@@ -285,7 +288,6 @@
       .detail-grid > section:nth-child(2) { grid-column: 1 / -1; }
     }
     @media (max-width: 767px) {
-      .hero-lockup { display: flex; flex-direction: column; justify-content: center; }
       .bio { max-width: 100%; }
       .nav-email { display: none; }
       .hero-email { display: block; }
@@ -330,10 +332,8 @@
   <main id="main" tabindex="-1">
     <section id="home" class="page">
       <div class="hero">
-        <div class="hero-lockup">
-          <div class="wordmark-wrap">
-            <h1 class="name" aria-label="Dhoni"><span aria-hidden="true">D</span><span aria-hidden="true">h</span><span class="sphere-anchor" aria-hidden="true">o</span><span aria-hidden="true">n</span><span aria-hidden="true">i</span></h1>
-          </div>
+        <div class="hero-content">
+          <h1 class="name" aria-label="Dhoni"><span aria-hidden="true">D</span><span aria-hidden="true">h</span><span class="sphere-anchor" aria-hidden="true">o</span><span aria-hidden="true">n</span><span aria-hidden="true">i</span></h1>
           <!-- TODO: approve this draft bio. -->
           <p class="bio">design engineer. bengaluru.<br>ships LLM agents + the UI around them.</p>
           <a class="contact-email hero-email" data-contact-email href="mailto:hi@your-email.dev" hidden></a>
@@ -469,7 +469,6 @@
       const canvas = document.getElementById("flow");
       const anchor = document.querySelector(".sphere-anchor");
       const name = document.querySelector(".name");
-      const bio = document.querySelector(".bio");
       const isDev = location.hostname === "localhost" || location.hostname === "127.0.0.1";
       let fontsResolved = !document.fonts;
       const fontReady = (async () => {
@@ -887,36 +886,17 @@
         lastFitHeight = viewportHeight;
         name.style.fontSize = "100px";
         const baseRect = name.getBoundingClientRect();
-        const baseWidth = baseRect.width;
-        if (!baseWidth || !baseRect.height) return;
-        const navHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--nav-h")) || 72;
-        const bioHeight = bio.getBoundingClientRect().height;
-        // Width and height are capped together: the glyph run may never grow
-        // past the width of the gutters or the height left below the nav.
-        const reservedHeight = Math.max(0, viewportHeight - navHeight - bioHeight - viewportHeight * 0.12);
-        const aspect = baseWidth / baseRect.height;
-        const fittedWidth = Math.min(available, reservedHeight * aspect);
-        let fontSize = 100 * fittedWidth / baseWidth;
+        if (!baseRect.width || !baseRect.height) return;
+        // Font-size is the only wordmark write. It is fitted to the content
+        // width and capped so the wordmark never exceeds 45svh.
+        const maxHeight = viewportHeight * 0.45;
+        let fontSize = Math.min(100 * available / baseRect.width, 100 * maxHeight / baseRect.height);
         name.style.fontSize = `${fontSize}px`;
-        let rect = name.getBoundingClientRect();
-        for (let pass = 0; pass < 2; pass++) {
-          let scale = 1;
-          if (rect.width > available + 0.5) scale = Math.min(scale, available / rect.width);
-          if (rect.height > reservedHeight + 0.5 && reservedHeight > 0) scale = Math.min(scale, reservedHeight / rect.height);
-          if (scale === 1) break;
-          fontSize *= scale;
-          name.style.fontSize = `${fontSize}px`;
-          rect = name.getBoundingClientRect();
-        }
-        document.documentElement.style.setProperty("--name-height", `${rect.height}px`);
-        const style = getComputedStyle(name);
-        const fontSizePx = parseFloat(style.fontSize);
-        metricsContext.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-        const metrics = metricsContext.measureText("Dhoni");
-        const fontAscent = metrics.fontBoundingBoxAscent || fontSizePx * 0.8;
-        const fontDescent = metrics.fontBoundingBoxDescent || fontSizePx * 0.2;
-        const baselineFromTop = (rect.height - fontAscent - fontDescent) * 0.5 + fontAscent;
-        document.documentElement.style.setProperty("--name-baseline-bottom", `${Math.max(0, rect.height - baselineFromTop)}px`);
+        const rect = name.getBoundingClientRect();
+        let scale = 1;
+        if (rect.width > available + 0.5) scale = Math.min(scale, available / rect.width);
+        if (rect.height > maxHeight + 0.5) scale = Math.min(scale, maxHeight / rect.height);
+        if (scale < 1) name.style.fontSize = `${fontSize * scale}px`;
         nameNeedsFit = false;
       }
 
@@ -1132,10 +1112,10 @@
         if (reduceQuery.matches) start();
       }, { passive: true });
       addEventListener("resize", () => { invalidateAnchorCache(); lastFitWidth = 0; lastFitHeight = 0; pixelDivisor = BG.BASE_DIVISOR; frameNumber = 0; frameTotal = 0; nameNeedsFit = true; anchorDirty = true; start(); }, { passive: true });
-      let observedLayout = `${heroSection.clientWidth}:${window.innerHeight}`;
+      let observedLayout = `${heroSection.clientWidth}:${heroSection.clientHeight}`;
       const layoutObserver = typeof ResizeObserver === "function"
         ? new ResizeObserver(() => {
-          const nextLayout = `${heroSection.clientWidth}:${window.innerHeight}`;
+          const nextLayout = `${heroSection.clientWidth}:${heroSection.clientHeight}`;
           if (nextLayout === observedLayout) return;
           observedLayout = nextLayout;
           invalidateAnchorCache();
