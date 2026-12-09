@@ -48,6 +48,8 @@
       color-scheme: dark;
       --font-display: "dhoni display", sans-serif;
       --font-ui: "dhoni ui", sans-serif;
+      --nav-h: 72px;
+      --gutter: clamp(20px, 4vw, 48px);
       --margin: clamp(20px, 3.2vw, 64px);
       --white: #fff;
       --muted: #b8b8b8;
@@ -105,19 +107,27 @@
     }
     .site-header {
       position: fixed;
-      inset: 0 0 auto;
-      z-index: 3;
+      top: 0;
+      inset-inline: 0;
+      height: var(--nav-h);
+      z-index: 50;
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px 24px;
-      padding: 24px var(--margin) 0;
-      font-size: 16px;
+      gap: 24px;
+      padding-inline: var(--gutter);
+      font-size: 15px;
       line-height: 1.4;
       text-shadow: 0 0 16px #000;
     }
-    .primary-nav, .social-links { display: flex; align-items: center; gap: 24px; }
+    .primary-nav, .social-links {
+      display: flex;
+      align-items: center;
+      flex-wrap: nowrap;
+      gap: 16px;
+      white-space: nowrap;
+    }
     .social-links { margin-left: auto; }
     .freelance { color: var(--quiet); font-size: 13px; white-space: nowrap; }
     .primary-nav a, .social-links a { position: relative; color: var(--muted); }
@@ -140,17 +150,14 @@
       display: flex;
       flex-direction: column;
       justify-content: center;
-      align-items: center;
-      height: 100vh;
-      height: 100svh;
-      min-height: 560px;
-      padding-top: 12vh;
+      min-height: 100svh;
+      padding: var(--nav-h) var(--gutter) 6vh;
       overflow: hidden;
     }
     .hero-lockup { position: relative; width: 100%; }
+    .wordmark-wrap { width: 100%; margin-top: 0; }
     .name {
       position: relative;
-      left: var(--margin);
       width: fit-content;
       margin: 0;
       color: #fff;
@@ -166,12 +173,22 @@
     .bio {
       position: relative;
       max-width: 420px;
-      margin: calc(0.75em - var(--name-baseline-bottom, 0px)) var(--margin) 0 auto;
+      margin: calc(0.75em - var(--name-baseline-bottom, 0px)) 0 0 auto;
       color: #e0e0e0;
       font-size: clamp(18px, 1.6vw, 20px);
       line-height: 1.5;
       text-align: right;
       text-shadow: 0 0 20px #000;
+    }
+    .hero-email {
+      display: none;
+      width: fit-content;
+      margin: 14px 0 0 auto;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.4;
+      white-space: nowrap;
+      text-shadow: 0 0 16px #000;
     }
     .home-details { padding: 120px var(--margin) 144px; background: #000; }
     .detail-grid {
@@ -259,25 +276,27 @@
       color: var(--quiet);
       font-size: 14px;
     }
+    @media (max-width: 1099px) {
+      .freelance { display: none; }
+    }
     @media (max-width: 1023px) {
       .detail-grid { grid-template-columns: 1fr; row-gap: 80px; }
       .detail-grid > section:nth-child(1),
       .detail-grid > section:nth-child(2) { grid-column: 1 / -1; }
     }
     @media (max-width: 767px) {
-      .hero { min-height: 100svh; padding-top: 12vh; }
       .hero-lockup { display: flex; flex-direction: column; justify-content: center; }
-      .name { left: var(--margin); }
-      .bio { max-width: calc(100vw - var(--margin) * 2); }
+      .bio { max-width: 100%; }
+      .nav-email { display: none; }
+      .hero-email { display: block; }
       #flow { transition: opacity .45s linear; }
       body.scrolled-past-hero #flow { opacity: .35; }
       .home-details { background: transparent; }
     }
     @media (max-width: 700px) {
       :root { --t-display: clamp(56px, 18vw, 72px); }
-      .site-header { gap: 16px; padding-top: 20px; font-size: 15px; }
-      .primary-nav, .social-links { gap: 14px; }
-      .bio { max-width: calc(100vw - 40px); }
+      .site-header { gap: 16px; }
+      .bio { max-width: 100%; }
       .home-details { padding-top: 80px; padding-bottom: 96px; }
       .project-row { gap: 8px 16px; }
       .project-description { max-width: 300px; }
@@ -285,7 +304,7 @@
       .route-title { font-size: 72px; }
     }
     @media (max-width: 370px) {
-      .primary-nav, .social-links { gap: 10px; }
+      .primary-nav, .social-links { gap: 12px; }
     }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
@@ -303,7 +322,7 @@
       <a href="/projects/" data-route="projects">projects</a>
     </nav>
     <nav class="social-links" aria-label="social links">
-      <a class="contact-email" data-contact-email href="mailto:hi@your-email.dev" hidden></a>
+      <a class="contact-email nav-email" data-contact-email href="mailto:hi@your-email.dev" hidden></a>
       <span class="freelance">open for freelance</span>
       <a href="https://github.com/dhonicore" target="_blank" rel="noopener">github</a>
     </nav>
@@ -312,9 +331,12 @@
     <section id="home" class="page">
       <div class="hero">
         <div class="hero-lockup">
-          <h1 class="name" aria-label="Dhoni"><span aria-hidden="true">D</span><span aria-hidden="true">h</span><span class="sphere-anchor" aria-hidden="true">o</span><span aria-hidden="true">n</span><span aria-hidden="true">i</span></h1>
+          <div class="wordmark-wrap">
+            <h1 class="name" aria-label="Dhoni"><span aria-hidden="true">D</span><span aria-hidden="true">h</span><span class="sphere-anchor" aria-hidden="true">o</span><span aria-hidden="true">n</span><span aria-hidden="true">i</span></h1>
+          </div>
           <!-- TODO: approve this draft bio. -->
           <p class="bio">design engineer. bengaluru.<br>ships LLM agents + the UI around them.</p>
+          <a class="contact-email hero-email" data-contact-email href="mailto:hi@your-email.dev" hidden></a>
         </div>
       </div>
       <div class="home-details">
@@ -447,6 +469,7 @@
       const canvas = document.getElementById("flow");
       const anchor = document.querySelector(".sphere-anchor");
       const name = document.querySelector(".name");
+      const bio = document.querySelector(".bio");
       const isDev = location.hostname === "localhost" || location.hostname === "127.0.0.1";
       let fontsResolved = !document.fonts;
       const fontReady = (async () => {
@@ -850,22 +873,41 @@
       }
 
       let lastFitWidth = 0;
-      function fitName(width) {
+      let lastFitHeight = 0;
+      function fitName() {
         if (!nameNeedsFit || document.getElementById("home").hidden) return;
-        if (width === lastFitWidth && name.style.fontSize) { nameNeedsFit = false; return; }
-        lastFitWidth = width;
+        const viewportHeight = heroSection.getBoundingClientRect().height || canvas.clientHeight;
+        const available = Math.max(1, name.parentElement.clientWidth);
+        if (!available || !viewportHeight) return;
+        if (available === lastFitWidth && viewportHeight === lastFitHeight && name.style.fontSize) {
+          nameNeedsFit = false;
+          return;
+        }
+        lastFitWidth = available;
+        lastFitHeight = viewportHeight;
         name.style.fontSize = "100px";
-        const margin = parseFloat(getComputedStyle(name).left);
-        const available = Math.max(1, width - margin * 2);
-        const baseWidth = name.getBoundingClientRect().width;
-        let fontSize = 100 * available / Math.max(baseWidth, 1);
+        const baseRect = name.getBoundingClientRect();
+        const baseWidth = baseRect.width;
+        if (!baseWidth || !baseRect.height) return;
+        const navHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--nav-h")) || 72;
+        const bioHeight = bio.getBoundingClientRect().height;
+        // Width and height are capped together: the glyph run may never grow
+        // past the width of the gutters or the height left below the nav.
+        const reservedHeight = Math.max(0, viewportHeight - navHeight - bioHeight - viewportHeight * 0.12);
+        const aspect = baseWidth / baseRect.height;
+        const fittedWidth = Math.min(available, reservedHeight * aspect);
+        let fontSize = 100 * fittedWidth / baseWidth;
         name.style.fontSize = `${fontSize}px`;
-        const fittedWidth = name.getBoundingClientRect().width;
-        fontSize *= available / Math.max(fittedWidth, 1);
-        name.style.fontSize = `${fontSize}px`;
-        fontSize *= available / Math.max(name.getBoundingClientRect().width, 1);
-        name.style.fontSize = `${fontSize}px`;
-        const rect = name.getBoundingClientRect();
+        let rect = name.getBoundingClientRect();
+        for (let pass = 0; pass < 2; pass++) {
+          let scale = 1;
+          if (rect.width > available + 0.5) scale = Math.min(scale, available / rect.width);
+          if (rect.height > reservedHeight + 0.5 && reservedHeight > 0) scale = Math.min(scale, reservedHeight / rect.height);
+          if (scale === 1) break;
+          fontSize *= scale;
+          name.style.fontSize = `${fontSize}px`;
+          rect = name.getBoundingClientRect();
+        }
         document.documentElement.style.setProperty("--name-height", `${rect.height}px`);
         const style = getComputedStyle(name);
         const fontSizePx = parseFloat(style.fontSize);
@@ -912,7 +954,12 @@
           textGuardCount = 0;
           return;
         }
-        // READ PASS: collect every DOM rect before any writes.
+        // WRITE PASS: fit the wordmark first. Fitting moves the glyph, so the
+        // sphere anchor and every text guard must be read after this layout
+        // change, never from the pre-fit boxes.
+        if (route === "home") fitName();
+        else nameNeedsFit = true;
+        // READ PASS: collect every DOM rect before any further writes.
         const guardRects = collectGuardRects(height);
         if (focusPreview) {
           sphereAnchorKind = "nav-focus";
@@ -925,14 +972,10 @@
         let kind = "home-o";
         let anchorRect = null;
         if (route === "home") {
-          // WRITE PASS first: fitting moves the glyph, so the anchor rect
-          // must be read fresh after fitting, then re-cached.
-          fitName(width);
           anchorRect = snapshotRect(anchor.getBoundingClientRect());
           anchorRectCache.set("home-o", anchorRect);
           target = anchor;
         } else {
-          nameNeedsFit = true;
           const hoveredMarker = route === "projects" && hoveredProjectRow ? hoveredProjectRow.querySelector(".project-marker") : null;
           if (hoveredMarker) {
             anchorRect = hoveredMarker.getBoundingClientRect();
@@ -1088,7 +1131,22 @@
         updateFlowFade();
         if (reduceQuery.matches) start();
       }, { passive: true });
-      addEventListener("resize", () => { invalidateAnchorCache(); lastFitWidth = 0; pixelDivisor = BG.BASE_DIVISOR; frameNumber = 0; frameTotal = 0; nameNeedsFit = true; anchorDirty = true; start(); }, { passive: true });
+      addEventListener("resize", () => { invalidateAnchorCache(); lastFitWidth = 0; lastFitHeight = 0; pixelDivisor = BG.BASE_DIVISOR; frameNumber = 0; frameTotal = 0; nameNeedsFit = true; anchorDirty = true; start(); }, { passive: true });
+      let observedLayout = `${heroSection.clientWidth}:${window.innerHeight}`;
+      const layoutObserver = typeof ResizeObserver === "function"
+        ? new ResizeObserver(() => {
+          const nextLayout = `${heroSection.clientWidth}:${window.innerHeight}`;
+          if (nextLayout === observedLayout) return;
+          observedLayout = nextLayout;
+          invalidateAnchorCache();
+          lastFitWidth = 0;
+          lastFitHeight = 0;
+          nameNeedsFit = true;
+          anchorDirty = true;
+          start();
+        })
+        : null;
+      if (layoutObserver) layoutObserver.observe(heroSection);
       addEventListener("dhoni:route", () => {
         transitionFreezeUntil = performance.now() + 600;
         focusPreview = null;
@@ -1347,8 +1405,10 @@
         fontsResolved = true;
         invalidateAnchorCache();
         lastFitWidth = 0;
+        lastFitHeight = 0;
         nameNeedsFit = true;
         anchorDirty = true;
+        measureSphere();
         start();
       });
     })();
