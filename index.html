@@ -615,7 +615,9 @@
         <button class="copy-email" type="button" data-copy-email aria-label="copy email address">copy</button>
       </span>
       <span class="freelance">open for freelance</span>
-      <a href="https://github.com/dhonicore" target="_blank" rel="noopener">github</a>
+      <a href="https://github.com/dhonicore" target="_blank" rel="noopener noreferrer" aria-label="GitHub (opens in new tab)">github</a>
+      <a href="https://www.linkedin.com/in/dhoni-venkatesh-7072b8363/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn (opens in new tab)">linkedin</a>
+      <a href="https://x.com/dhon1arch" target="_blank" rel="noopener noreferrer" aria-label="X (opens in new tab)">x</a>
     </nav>
   </header>
   <main id="main" tabindex="-1">
@@ -643,9 +645,10 @@
               <a class="section-link" href="/projects/" data-route-link="projects">all projects →</a>
             </div>
             <p class="section-lead">selected work and experiments.</p>
-            <!-- TODO: replace with real projects. DEV placeholders are injected by script on localhost. -->
-            <p class="empty-state" data-shipping>shipping soon.</p>
-            <ul class="project-list" data-dev-rows hidden></ul>
+            <ul class="project-list">
+              <li><div class="project-row" tabindex="0" data-meta="live site · source code"><span class="project-index">01</span><a class="project-name" href="https://nobunk.vercel.app" target="_blank" rel="noopener noreferrer" aria-label="NoBunk live site (opens in new tab)">NoBunk</a><span class="project-description">todo — add project details.</span><a class="project-year" href="https://github.com/dhonicore/no-bunk" target="_blank" rel="noopener noreferrer" aria-label="NoBunk source code on GitHub (opens in new tab)">todo</a><span class="project-marker" aria-hidden="true"></span></div></li>
+              <li><div class="project-row" tabindex="0" data-meta="live site · source code"><span class="project-index">02</span><a class="project-name" href="https://arthacheck.vercel.app" target="_blank" rel="noopener noreferrer" aria-label="ArthaCheck live site (opens in new tab)">ArthaCheck</a><span class="project-description">todo — add project details.</span><a class="project-year" href="https://github.com/dhonicore/arthaCheck" target="_blank" rel="noopener noreferrer" aria-label="ArthaCheck source code on GitHub (opens in new tab)">todo</a><span class="project-marker" aria-hidden="true"></span></div></li>
+            </ul>
           </section>
           <section class="reveal-item" aria-labelledby="selected-writing">
             <div class="section-head">
@@ -669,10 +672,11 @@
       <div class="route-inner">
         <h1 class="route-title" aria-label="projects"><span class="route-title-text">projects</span><span class="title-period" aria-hidden="true">.</span></h1>
         <p class="route-copy">selected work and experiments.</p>
-        <p class="route-hint" data-dev-hint hidden>hover or focus a row to dock the sphere.</p>
-        <!-- TODO: replace with real projects. DEV placeholders are injected by script on localhost. -->
-        <p class="empty-state" data-shipping>shipping soon.</p>
-        <ul class="project-list" data-dev-rows hidden></ul>
+        <p class="route-hint" hidden>hover or focus a row to dock the sphere.</p>
+        <ul class="project-list">
+          <li><div class="project-row" tabindex="0" data-meta="live site · source code"><span class="project-index">01</span><a class="project-name" href="https://nobunk.vercel.app" target="_blank" rel="noopener noreferrer" aria-label="NoBunk live site (opens in new tab)">NoBunk</a><span class="project-description">todo — add project details.</span><a class="project-year" href="https://github.com/dhonicore/no-bunk" target="_blank" rel="noopener noreferrer" aria-label="NoBunk source code on GitHub (opens in new tab)">todo</a><span class="project-marker" aria-hidden="true"></span></div></li>
+          <li><div class="project-row" tabindex="0" data-meta="live site · source code"><span class="project-index">02</span><a class="project-name" href="https://arthacheck.vercel.app" target="_blank" rel="noopener noreferrer" aria-label="ArthaCheck live site (opens in new tab)">ArthaCheck</a><span class="project-description">todo — add project details.</span><a class="project-year" href="https://github.com/dhonicore/arthaCheck" target="_blank" rel="noopener noreferrer" aria-label="ArthaCheck source code on GitHub (opens in new tab)">todo</a><span class="project-marker" aria-hidden="true"></span></div></li>
+        </ul>
       </div>
     </section>
   </main>
@@ -1516,19 +1520,6 @@
         });
         link.addEventListener("blur", clearFocusPreview);
       });
-
-      // DEV placeholders: real project rows only exist on localhost.
-      // Production renders "shipping soon." instead.
-      if (isDev) {
-        const devRow = (index, name, meta) => `<li><div class="project-row" tabindex="0" data-meta="${meta}"><span class="project-index">${index}</span><span class="project-name">${name}</span><span class="project-description">todo — add project details.</span><span class="project-year">todo</span><span class="project-marker" aria-hidden="true"></span></div></li>`;
-        document.querySelectorAll("[data-dev-rows]").forEach(list => {
-          list.hidden = false;
-          list.innerHTML = devRow("01", "project one", "draft · awaiting case study") + devRow("02", "project two", "draft · awaiting case study");
-          list.querySelectorAll(".project-row").forEach(wireProjectRow);
-        });
-        document.querySelectorAll("[data-shipping]").forEach(el => { el.hidden = true; });
-        document.querySelectorAll("[data-dev-hint]").forEach(el => { el.hidden = false; });
-      }
 
       addEventListener("pointermove", event => {
         if (isReduced || (event.pointerType && event.pointerType !== "mouse")) return;
