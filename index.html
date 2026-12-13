@@ -55,9 +55,10 @@
       --muted: #b8b8b8;
       --quiet: #858585;
       --rule: #262626;
-      --t-display: clamp(64px, 8vw, 120px);
-      --t-title: clamp(28px, 3vw, 44px);
-      --t-body: clamp(16px, 1.2vw, 18px);
+      --t-display: clamp(38px, 4.2vw, 58px);
+      --t-lead: clamp(16px, 1.25vw, 19px);
+      --t-body: clamp(15px, 1.1vw, 16px);
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     }
     * { box-sizing: border-box; }
     html { background: #000; scroll-behavior: auto; }
@@ -68,6 +69,9 @@
     }
     html.no-webgl .sphere-anchor { visibility: visible; }
     body {
+      display: flex;
+      flex-direction: column;
+      min-height: 100svh;
       margin: 0;
       min-width: 320px;
       background: transparent;
@@ -80,7 +84,7 @@
       text-rendering: optimizelegibility;
     }
     a { color: inherit; text-decoration: none; }
-    a:focus-visible, .project-row:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+    a:focus-visible, button:focus-visible, .project-row:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
     main:focus { outline: none; }
     .skip-link {
       position: fixed;
@@ -93,7 +97,8 @@
       font-size: 16px;
       transform: translateY(-200%);
     }
-    .skip-link:focus-visible { transform: none; }    a:hover { color: #fff; }
+    .skip-link:focus-visible { transform: none; }
+    a:hover { color: #fff; }
     [hidden] { display: none !important; }
     #flow {
       position: fixed;
@@ -104,6 +109,8 @@
       height: 100%;
       pointer-events: none;
       image-rendering: auto;
+      opacity: var(--flow-opacity, 1);
+      transition: opacity 160ms linear;
     }
     .site-header {
       position: fixed;
@@ -117,9 +124,18 @@
       justify-content: space-between;
       gap: 24px;
       padding-inline: var(--gutter);
+      border-bottom: 1px solid transparent;
+      background: rgba(0, 0, 0, 0);
       font-size: 15px;
       line-height: 1.4;
       text-shadow: 0 0 16px #000;
+      transition: background-color 260ms ease, border-color 260ms ease, backdrop-filter 260ms ease;
+    }
+    body.is-scrolled .site-header {
+      background: rgba(0, 0, 0, 0.8);
+      border-bottom-color: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
     }
     .primary-nav, .social-links {
       display: flex;
@@ -130,9 +146,12 @@
     }
     .social-links { margin-left: auto; }
     .freelance { color: var(--quiet); font-size: 13px; white-space: nowrap; }
-    .primary-nav a, .social-links a { position: relative; color: var(--muted); }
-    .primary-nav a[aria-current="page"] { color: #fff; }
-    .primary-nav a[aria-current="page"]::after {
+    .primary-nav a, .social-links a, .hero-email, .section-link {
+      position: relative;
+      color: var(--muted);
+      transition: color 180ms ease;
+    }
+    .primary-nav a::after, .social-links a::after, .hero-email::after, .section-link::after {
       content: "";
       position: absolute;
       right: 0;
@@ -140,11 +159,80 @@
       left: 0;
       height: 1px;
       background: currentColor;
+      opacity: 0;
+      transform: scaleX(0);
+      transform-origin: left center;
+      transition: transform 280ms var(--ease-out), opacity 200ms ease;
     }
-    main, .site-footer { position: relative; z-index: 1; }
-    .page { min-height: 100svh; will-change: opacity, transform; }
-    .page.route-fade-in { animation: routeFade 250ms ease-out; }
-    @keyframes routeFade { from { opacity: 0; } to { opacity: 1; } }
+    .primary-nav a:hover::after, .social-links a:hover::after, .hero-email:hover::after, .section-link:hover::after {
+      opacity: 0.45;
+      transform: scaleX(1);
+    }
+    .email-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .copy-email {
+      appearance: none;
+      padding: 2px 7px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--quiet);
+      font-family: inherit;
+      font-size: 11px;
+      letter-spacing: 0.02em;
+      line-height: 1.4;
+      cursor: pointer;
+      transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease;
+    }
+    .copy-email:hover {
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.42);
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .copy-email.is-copied {
+      color: #000;
+      background: #fff;
+      border-color: #fff;
+    }
+    .primary-nav a[aria-current="page"] { color: #fff; }
+    .primary-nav a[aria-current="page"]::after {
+      opacity: 1;
+      transform: scaleX(1);
+    }
+    main { flex: 1 0 auto; display: flex; flex-direction: column; position: relative; z-index: 1; }
+    .site-footer { position: relative; z-index: 1; }
+    .page { flex: 1 0 auto; will-change: opacity, transform; }
+    .page.route-fade-in { animation: routeFade 280ms var(--ease-out) both; }
+    .page.route-fade-in .route-copy {
+      animation: rowSlideIn 320ms var(--ease-out) 25ms both;
+    }
+    .page.route-fade-in .project-row,
+    .page.route-fade-in .empty-state {
+      animation: rowSlideIn 340ms var(--ease-out) both;
+    }
+    .page.route-fade-in li:nth-child(1) .project-row { animation-delay: 40ms; }
+    .page.route-fade-in li:nth-child(2) .project-row { animation-delay: 80ms; }
+    .page.route-fade-in li:nth-child(3) .project-row { animation-delay: 120ms; }
+    .page.route-fade-in li:nth-child(4) .project-row { animation-delay: 160ms; }
+    @keyframes routeFade {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes rowSlideIn {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes heroCharIn {
+      from { opacity: 0; transform: translateY(16px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes heroFadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
     .hero {
       position: relative;
       display: flex;
@@ -170,77 +258,222 @@
       font-weight: 800;
       line-height: .85;
       white-space: nowrap;
-      text-shadow: 0 0 40px #000;
+      filter: drop-shadow(0 0 24px #000);
     }
     .name span { display: inline-block; }
+    body.hero-animate .name span:not(.sphere-anchor) {
+      animation: heroCharIn 560ms var(--ease-out) both;
+    }
+    body.hero-animate .name span:nth-child(2) { animation-delay: 45ms; }
+    body.hero-animate .name span:nth-child(4) { animation-delay: 90ms; }
+    body.hero-animate .name span:nth-child(5) { animation-delay: 135ms; }
     .name .sphere-anchor { visibility: hidden; }
     .bio {
       max-width: 420px;
-      margin: 0 0 0 auto;
+      margin: clamp(14px, 2.2vh, 24px) 0 0 auto;
       color: #e0e0e0;
-      font-size: clamp(18px, 1.6vw, 20px);
+      font-size: clamp(17px, 1.5vw, 20px);
       line-height: 1.5;
       text-align: right;
       text-shadow: 0 0 20px #000;
     }
-    .hero-email {
+    body.hero-animate .bio {
+      animation: heroFadeUp 580ms var(--ease-out) 160ms both;
+    }
+    .hero-email-wrap {
       display: none;
-      width: fit-content;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
       margin: 14px 0 0 auto;
+    }
+    .hero-email {
+      display: inline-block;
+      width: fit-content;
       color: var(--muted);
       font-size: 14px;
       line-height: 1.4;
       white-space: nowrap;
       text-shadow: 0 0 16px #000;
     }
-    .home-details { padding: 120px var(--margin) 144px; background: #000; }
+    body.hero-animate .hero-email-wrap {
+      animation: heroFadeUp 580ms var(--ease-out) 220ms both;
+    }
+    .scroll-cue {
+      position: absolute;
+      left: 50%;
+      bottom: clamp(20px, 3.2vh, 34px);
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      color: var(--quiet);
+      font-size: 12px;
+      letter-spacing: 0.06em;
+      transform: translateX(-50%);
+      transition: opacity 260ms ease, color 180ms ease, transform 260ms var(--ease-out);
+    }
+    .scroll-cue:hover { color: #fff; }
+    .scroll-line {
+      width: 1px;
+      height: 22px;
+      background: linear-gradient(to bottom, currentColor, transparent);
+      transform-origin: top center;
+      animation: scrollPulse 2.4s ease-in-out infinite;
+    }
+    body.is-scrolled .scroll-cue {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-50%) translateY(6px);
+    }
+    @keyframes scrollPulse {
+      0%, 100% { opacity: 0.35; transform: scaleY(0.75); }
+      50% { opacity: 0.9; transform: scaleY(1); }
+    }
+    .home-details {
+      position: relative;
+      padding: 112px var(--margin) 144px;
+      background: #000;
+    }
+    .home-details::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: -96px;
+      height: 96px;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0), #000);
+      pointer-events: none;
+    }
     .detail-grid {
       display: grid;
       grid-template-columns: repeat(12, minmax(0, 1fr));
       column-gap: var(--margin);
     }
-    .detail-grid > section { min-width: 0; overflow-x: clip; }
+    .detail-grid > section {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      overflow-x: clip;
+    }
     .detail-grid > section:nth-child(1) { grid-column: 1 / span 6; }
     .detail-grid > section:nth-child(2) { grid-column: 7 / span 6; }
+    .reveal-item {
+      opacity: 1;
+      transform: none;
+      transition: opacity 540ms var(--ease-out), transform 540ms var(--ease-out);
+    }
+    body.has-reveal .reveal-item:not(.is-revealed) {
+      opacity: 0;
+      transform: translateY(18px);
+    }
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      margin: 0 0 14px;
+    }
     .section-title, .route-title {
-      margin: 0 0 24px;
+      margin: 0;
       font-family: var(--font-display);
       font-size: var(--t-display);
       font-weight: 800;
-      line-height: .9;
+      line-height: .94;
+      letter-spacing: -.03em;
       white-space: nowrap;
-      transform: scaleX(.66);
-      transform-origin: left center;
+    }
+    .section-link {
+      font-size: 14px;
+      white-space: nowrap;
     }
     .section-lead {
-      max-width: 34ch;
-      margin: 0 0 40px;
+      max-width: 38ch;
+      margin: 0 0 32px;
       color: var(--muted);
-      font-size: var(--t-title);
-      line-height: 1.2;
+      font-size: var(--t-lead);
+      line-height: 1.45;
       text-wrap: balance;
     }
-    .j-fix {
-      display: inline-block;
-      font-family: var(--font-ui);
-      font-size: .95em;
-      font-weight: 500;
-      letter-spacing: -.01em;
+    @media (min-width: 1024px) {
+      .detail-grid .section-lead { min-height: 2.9em; }
     }
     .project-list { margin: 0; padding: 0; list-style: none; }
     .project-row {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto 30px;
-      gap: 8px 24px;
-      padding: 24px 0;
+      grid-template-columns: 32px minmax(0, 1fr) auto 20px;
+      gap: 6px 20px;
+      padding: 22px 10px;
+      margin-inline: -10px;
       border-top: 1px solid var(--rule);
+      border-radius: 2px;
+      cursor: pointer;
+      transition: background-color 220ms ease, border-color 220ms ease;
     }
-    .project-row:last-child { border-bottom: 1px solid var(--rule); }
-    .project-name { font-size: 20px; font-weight: 500; line-height: 1.3; }
-    .project-description { grid-column: 1; color: var(--muted); font-size: var(--t-body); line-height: 1.5; }
-    .project-year { grid-column: 2; grid-row: 1 / span 2; color: var(--quiet); }
-    .project-marker { grid-column: 3; grid-row: 1 / span 2; align-self: center; justify-self: end; font-size: 24px; line-height: 1; }
-    .project-row.is-sphere-hovered .project-marker { visibility: hidden; }
+    .project-list li:last-child .project-row { border-bottom: 1px solid var(--rule); }
+    .project-row:hover,
+    .project-row:focus-visible {
+      background-color: rgba(255, 255, 255, 0.035);
+      border-top-color: #444;
+    }
+    .project-index {
+      grid-column: 1;
+      grid-row: 1;
+      align-self: baseline;
+      color: var(--quiet);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      transition: color 200ms ease;
+    }
+    .project-row:hover .project-index,
+    .project-row:focus-visible .project-index { color: var(--muted); }
+    .project-name {
+      grid-column: 2;
+      grid-row: 1;
+      font-size: 20px;
+      font-weight: 500;
+      line-height: 1.3;
+      transition: transform 240ms var(--ease-out);
+    }
+    .project-row:hover .project-name,
+    .project-row:focus-visible .project-name { transform: translateX(6px); }
+    .project-description {
+      grid-column: 2;
+      grid-row: 2;
+      color: var(--muted);
+      font-size: var(--t-body);
+      line-height: 1.5;
+      transition: transform 240ms var(--ease-out), color 200ms ease;
+    }
+    .project-row:hover .project-description,
+    .project-row:focus-visible .project-description { transform: translateX(6px); }
+    .project-year {
+      grid-column: 3;
+      grid-row: 1 / span 2;
+      align-self: center;
+      color: var(--quiet);
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+      transition: color 200ms ease;
+    }
+    .project-row:hover .project-year,
+    .project-row:focus-visible .project-year { color: var(--muted); }
+    .project-marker {
+      grid-column: 4;
+      grid-row: 1 / span 2;
+      align-self: center;
+      justify-self: end;
+      width: 16px;
+      height: 16px;
+      border: 1.5px solid rgba(255, 255, 255, 0.38);
+      border-radius: 50%;
+      transition: opacity 180ms ease, border-color 180ms ease, transform 220ms var(--ease-out);
+    }
+    .project-row:hover .project-marker {
+      border-color: rgba(255, 255, 255, 0.72);
+      transform: scale(1.08);
+    }
+    .project-row.is-sphere-hovered .project-marker { opacity: 0; }
     a.project-row:hover .project-name { text-decoration: underline; text-underline-offset: 5px; }
     .project-tooltip {
       position: fixed;
@@ -249,26 +482,47 @@
       z-index: 5;
       display: -webkit-box;
       max-width: 240px;
-      padding: 8px 10px;
+      padding: 8px 12px;
       border: 1px solid #333;
-      background: rgba(0, 0, 0, .92);
+      background: rgba(0, 0, 0, .9);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
       color: #ededed;
-      font-size: 14px;
+      font-size: 13px;
       line-height: 1.35;
       pointer-events: none;
-      transform: translateX(-50%);
+      opacity: 0;
+      transform: translateX(-50%) translateY(6px);
+      transition: opacity 180ms ease, transform 220ms var(--ease-out);
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
+    .project-tooltip.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
     .empty-state { margin: 0; padding: 24px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); color: var(--muted); font-size: var(--t-body); line-height: 1.5; }
-    .route { min-height: 100svh; padding: clamp(144px, 20vh, 220px) var(--margin) 120px; }
-    .route-inner { max-width: 760px; overflow-x: clip; }
-    .route-title { font-size: clamp(72px, 12vw, 200px); }
+    .route { min-height: 100%; padding: clamp(128px, 16vh, 172px) var(--margin) 72px; }
+    .route-inner { max-width: 1040px; overflow-x: clip; }
+    .route-title { margin-bottom: 18px; font-size: clamp(48px, 7.2vw, 108px); }
     .route-title span { display: inline-block; }
-    .title-period { visibility: hidden; }
-    .route-copy { max-width: 620px; margin: 0 0 48px; color: var(--muted); font-size: var(--t-title); line-height: 1.25; text-wrap: balance; }
-    .route .project-row { max-width: 680px; }
+    .title-period {
+      visibility: hidden;
+      transition: color 220ms ease, opacity 220ms ease;
+    }
+    .route-title.is-docked-away .title-period {
+      visibility: visible;
+      color: rgba(255, 255, 255, 0.2);
+    }
+    .route-copy { max-width: 560px; margin: 0 0 40px; color: var(--muted); font-size: var(--t-lead); line-height: 1.45; text-wrap: balance; }
+    .route-hint {
+      margin: -24px 0 28px;
+      color: var(--quiet);
+      font-size: 13px;
+    }
+    .route .project-row,
+    .route .empty-state { max-width: 920px; }
     .site-footer {
       display: flex;
       justify-content: space-between;
@@ -289,28 +543,60 @@
     }
     @media (max-width: 767px) {
       .bio { max-width: 100%; }
-      .nav-email { display: none; }
-      .hero-email { display: block; }
-      #flow { transition: opacity .45s linear; }
-      body.scrolled-past-hero #flow { opacity: .35; }
-      .home-details { background: transparent; }
+      .nav-email-group { display: none; }
+      .hero-email-wrap { display: flex; }
+      .home-details { background: rgba(0, 0, 0, 0.72); }
+      .home-details::before {
+        background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.72));
+      }
     }
     @media (max-width: 700px) {
-      :root { --t-display: clamp(56px, 18vw, 72px); }
+      :root { --t-display: clamp(36px, 10vw, 48px); }
       .site-header { gap: 16px; }
       .bio { max-width: 100%; }
       .home-details { padding-top: 80px; padding-bottom: 96px; }
-      .project-row { gap: 8px 16px; }
+      .project-row {
+        grid-template-columns: minmax(0, 1fr) auto 20px;
+        gap: 6px 16px;
+      }
+      .project-index { display: none; }
+      .project-name, .project-description { grid-column: 1; }
+      .project-year { grid-column: 2; }
+      .project-marker { grid-column: 3; }
       .project-description { max-width: 300px; }
-      .route { padding-top: 128px; }
-      .route-title { font-size: 72px; }
+      .route { padding-top: 120px; }
+      .route-title { font-size: clamp(44px, 12vw, 64px); }
     }
     @media (max-width: 370px) {
       .primary-nav, .social-links { gap: 12px; }
     }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
-      .page.route-fade-in { animation: none; }
+      .page.route-fade-in,
+      .page.route-fade-in .route-copy,
+      .page.route-fade-in .project-row,
+      .page.route-fade-in .empty-state,
+      body.hero-animate .name span:not(.sphere-anchor),
+      body.hero-animate .bio,
+      body.hero-animate .hero-email-wrap,
+      .scroll-line { animation: none; }
+      .reveal-item,
+      .site-header,
+      .primary-nav a::after,
+      .social-links a::after,
+      .hero-email::after,
+      .section-link::after,
+      .copy-email,
+      .scroll-cue,
+      .project-row,
+      .project-name,
+      .project-description,
+      .project-marker,
+      .project-tooltip { transition: none; }
+      body.has-reveal .reveal-item:not(.is-revealed) {
+        opacity: 1;
+        transform: none;
+      }
     }
   </style>
 </head>
@@ -324,7 +610,10 @@
       <a href="/projects/" data-route="projects">projects</a>
     </nav>
     <nav class="social-links" aria-label="social links">
-      <a class="contact-email nav-email" data-contact-email href="mailto:hi@your-email.dev" hidden></a>
+      <span class="email-group nav-email-group" data-email-group hidden>
+        <a class="contact-email nav-email" data-contact-email href="mailto:hi@your-email.dev"></a>
+        <button class="copy-email" type="button" data-copy-email aria-label="copy email address">copy</button>
+      </span>
       <span class="freelance">open for freelance</span>
       <a href="https://github.com/dhonicore" target="_blank" rel="noopener">github</a>
     </nav>
@@ -336,20 +625,33 @@
           <h1 class="name" aria-label="Dhoni"><span aria-hidden="true">D</span><span aria-hidden="true">h</span><span class="sphere-anchor" aria-hidden="true">o</span><span aria-hidden="true">n</span><span aria-hidden="true">i</span></h1>
           <!-- TODO: approve this draft bio. -->
           <p class="bio">design engineer. bengaluru.<br>ships LLM agents + the UI around them.</p>
-          <a class="contact-email hero-email" data-contact-email href="mailto:hi@your-email.dev" hidden></a>
+          <span class="email-group hero-email-wrap" data-email-group hidden>
+            <a class="contact-email hero-email" data-contact-email href="mailto:hi@your-email.dev"></a>
+            <button class="copy-email" type="button" data-copy-email aria-label="copy email address">copy</button>
+          </span>
         </div>
+        <a class="scroll-cue" href="#home-details" aria-label="scroll to selected work and writing">
+          <span>scroll</span>
+          <span class="scroll-line" aria-hidden="true"></span>
+        </a>
       </div>
-      <div class="home-details">
+      <div class="home-details" id="home-details">
         <div class="detail-grid">
-          <section aria-labelledby="selected-projects">
-            <h2 class="section-title" id="selected-projects">pro<span class="j-fix">j</span>ects</h2>
+          <section class="reveal-item" aria-labelledby="selected-projects">
+            <div class="section-head">
+              <h2 class="section-title" id="selected-projects">projects</h2>
+              <a class="section-link" href="/projects/" data-route-link="projects">all projects →</a>
+            </div>
             <p class="section-lead">selected work and experiments.</p>
             <!-- TODO: replace with real projects. DEV placeholders are injected by script on localhost. -->
             <p class="empty-state" data-shipping>shipping soon.</p>
             <ul class="project-list" data-dev-rows hidden></ul>
           </section>
-          <section aria-labelledby="selected-writing">
-            <h2 class="section-title" id="selected-writing">writing</h2>
+          <section class="reveal-item" aria-labelledby="selected-writing">
+            <div class="section-head">
+              <h2 class="section-title" id="selected-writing">writing</h2>
+              <a class="section-link" href="/blog/" data-route-link="blog">all writing →</a>
+            </div>
             <p class="section-lead">notes on design, engineering, and things i’m learning.</p>
             <p class="empty-state">no essays published yet. drafts in progress.</p>
           </section>
@@ -360,13 +662,14 @@
       <div class="route-inner">
         <h1 class="route-title" aria-label="writing"><span class="route-title-text">writing</span><span class="title-period" aria-hidden="true">.</span></h1>
         <p class="route-copy">notes on design, engineering, and things i’m learning.</p>
-        <p class="empty-state">no posts published yet.</p>
+        <p class="empty-state">no essays published yet. drafts in progress.</p>
       </div>
     </section>
     <section id="projects" class="page route" hidden>
       <div class="route-inner">
-        <h1 class="route-title" aria-label="projects"><span class="route-title-text">pro<span class="j-fix">j</span>ects</span><span class="title-period" aria-hidden="true">.</span></h1>
+        <h1 class="route-title" aria-label="projects"><span class="route-title-text">projects</span><span class="title-period" aria-hidden="true">.</span></h1>
         <p class="route-copy">selected work and experiments.</p>
+        <p class="route-hint" data-dev-hint hidden>hover or focus a row to dock the sphere.</p>
         <!-- TODO: replace with real projects. DEV placeholders are injected by script on localhost. -->
         <p class="empty-state" data-shipping>shipping soon.</p>
         <ul class="project-list" data-dev-rows hidden></ul>
@@ -382,7 +685,38 @@
         document.querySelectorAll("[data-contact-email]").forEach(link => {
           link.href = `mailto:${contact.EMAIL}`;
           link.textContent = contact.EMAIL;
-          link.hidden = false;
+        });
+        document.querySelectorAll("[data-email-group]").forEach(group => { group.hidden = false; });
+        let copyResetTimer = 0;
+        document.querySelectorAll("[data-copy-email]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            try {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(contact.EMAIL);
+              }
+            } catch (e) {}
+            document.querySelectorAll("[data-copy-email]").forEach(other => {
+              other.textContent = "copied";
+              other.classList.add("is-copied");
+            });
+            clearTimeout(copyResetTimer);
+            copyResetTimer = setTimeout(() => {
+              document.querySelectorAll("[data-copy-email]").forEach(other => {
+                other.textContent = "copy";
+                other.classList.remove("is-copied");
+              });
+            }, 1600);
+          });
+        });
+      }
+      const scrollCue = document.querySelector(".scroll-cue");
+      if (scrollCue) {
+        scrollCue.addEventListener("click", event => {
+          const target = document.getElementById("home-details");
+          if (!target) return;
+          event.preventDefault();
+          const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+          target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
         });
       }
       const routes = ["home", "blog", "projects"];
@@ -432,8 +766,7 @@
         if (matchMedia("(prefers-reduced-motion: reduce)").matches) navigate();
         else navigationTimer = setTimeout(navigate, RIPPLE_MS);
       }
-      document.querySelectorAll(".primary-nav a").forEach(link => {
-        const route = link.dataset.route;
+      function wireRouteLink(link, route) {
         // Ripple first: capture-phase pointerdown/touchstart runs before any
         // navigation work and synchronously seeds the shader pulse.
         link.addEventListener("pointerdown", e => {
@@ -452,7 +785,9 @@
           }
           swapTo(route);
         });
-      });
+      }
+      document.querySelectorAll(".primary-nav a").forEach(link => wireRouteLink(link, link.dataset.route));
+      document.querySelectorAll("[data-route-link]").forEach(link => wireRouteLink(link, link.dataset.routeLink));
       addEventListener("popstate", renderRoute);
       addEventListener("hashchange", renderRoute);
       const initial = (() => {
@@ -461,6 +796,9 @@
         const requested = routes.includes(hashRoute) ? hashRoute : pathRoute;
         return routes.includes(requested) ? requested : "home";
       })();
+      if (initial === "home" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        document.body.classList.add("hero-animate");
+      }
       applyRoute(initial, false);
       window.__dhoniSwap = swapTo;
     })();
@@ -602,7 +940,7 @@
               pulseLight += ring;
             }
           }
-          psi += pulseLight * 0.018;
+          psi += pulseLight * 0.026;
 
           float wx = smoothstep(0.0, max(sphereRadius * 1.5, 0.12), ds.x);
           float behind = uSphere.z > 0.001 ? wx * exp(-max(ds.x, 0.0) / uWake.y - ds.y * ds.y / (uWake.z * uWake.z)) : 0.0;
@@ -692,15 +1030,16 @@
           q *= 1.0 - 0.94 * textGuard;
 
           // Solid disc: inside r < R the fill is opaque white and overrides
-          // all line math. Only the lower-right ~35% crescent receives a
-          // 4x4 Bayer shadow ramping from 0 to ~60% black density.
-          // No rim, highlight, halo or glow.
+          // all line math. The lower-right crescent receives a 4x4 Bayer
+          // shadow scaled by physical sphere size so tiny markers stay crisp.
           if (uSphere.z > 0.001) {
             float sr = length(ds) / sphereRadius;
             if (sr < 1.0) {
               vec3 n = vec3(ds / sphereRadius, sqrt(max(1.0 - sr * sr, 0.0)));
-              float dsh = dot(normalize(n.xy + vec2(0.0001, 0.0)), normalize(vec2(0.62, -0.78)));
-              float shadow = 0.6 * smoothstep(0.45, 0.95, dsh);
+              float lit = dot(n, normalize(vec3(-0.48, 0.58, 0.66)));
+              float spherePx = sphereRadius * uRes.y * 0.5 * uScale;
+              float maxShadow = mix(0.22, 0.64, smoothstep(8.0, 28.0, spherePx));
+              float shadow = maxShadow * smoothstep(0.32, -0.38, lit);
               float disc = step(shadow, bayer(gl_FragCoord.xy));
               gl_FragColor = vec4(vec3(disc), 1.0);
               return;
@@ -762,6 +1101,7 @@
       let nameNeedsFit = true;
       let sphere = { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 };
       let sphereTarget = { ...sphere };
+      let hasInitializedSphere = false;
       const textGuards = new Float32Array(96);
       let textGuardCount = 0;
       let ambient = 0.25;
@@ -835,9 +1175,11 @@
 
       const GUARD_SELECTOR = [
         ".primary-nav", ".social-links", ".name span:not(.sphere-anchor)", ".bio",
+        ".hero-email-wrap", ".scroll-cue",
         ".page:not([hidden]) .route-title-text", ".page:not([hidden]) .route-copy",
-        ".page:not([hidden]) .section-title", ".page:not([hidden]) .section-lead",
-        ".page:not([hidden]) .project-name",
+        ".page:not([hidden]) .route-hint", ".page:not([hidden]) .section-title",
+        ".page:not([hidden]) .section-link", ".page:not([hidden]) .section-lead",
+        ".page:not([hidden]) .project-index", ".page:not([hidden]) .project-name",
         ".page:not([hidden]) .project-description", ".page:not([hidden]) .project-year",
         ".page:not([hidden]) .empty-state", ".site-footer span"
       ].join(",");
@@ -928,7 +1270,7 @@
         const height = canvas.clientHeight;
         if (!width || !height) return;
         const route = document.body.dataset.route;
-        ambient = route === "home" ? 0.25 : 0.06;
+        ambient = route === "home" ? 0.25 : 0.1;
         if (!fontsResolved) {
           sphereTarget = { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 };
           textGuardCount = 0;
@@ -941,9 +1283,14 @@
         else nameNeedsFit = true;
         // READ PASS: collect every DOM rect before any further writes.
         const guardRects = collectGuardRects(height);
+        document.querySelectorAll(".route-title").forEach(title => {
+          title.classList.remove("is-docked-away");
+        });
         if (focusPreview) {
           sphereAnchorKind = "nav-focus";
           sphereTarget = { ...focusPreview };
+          const activeTitle = document.querySelector(`#${route} .route-title`);
+          if (activeTitle) activeTitle.classList.add("is-docked-away");
           writeGuardsFromRects(guardRects, height);
           return;
         }
@@ -951,6 +1298,7 @@
         let glyph = "o";
         let kind = "home-o";
         let anchorRect = null;
+        let nextTarget = null;
         if (route === "home") {
           anchorRect = snapshotRect(anchor.getBoundingClientRect());
           anchorRectCache.set("home-o", anchorRect);
@@ -960,8 +1308,14 @@
           if (hoveredMarker) {
             anchorRect = hoveredMarker.getBoundingClientRect();
             target = hoveredMarker;
-            glyph = "o";
             kind = "project-marker";
+            const diameter = Math.max(1, Math.max(anchorRect.width, anchorRect.height));
+            const centerX = anchorRect.left + anchorRect.width * 0.5;
+            const centerY = anchorRect.top + anchorRect.height * 0.5;
+            const flowPoint = toFlow(centerX, centerY);
+            nextTarget = { x: flowPoint[0], y: flowPoint[1], r: diameter / height, cssX: centerX, cssY: centerY, diameter };
+            const projectsTitle = document.querySelector("#projects .route-title");
+            if (projectsTitle) projectsTitle.classList.add("is-docked-away");
           } else {
             const period = document.querySelector(`#${route} .title-period`);
             anchorRect = cachedRect(`${route}-period`, period);
@@ -972,7 +1326,7 @@
         }
         // WRITE PASS: sphere target, guard uniforms.
         sphereAnchorKind = kind;
-        sphereTarget = target ? measureGlyphSphere(target, glyph, height, anchorRect) : { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 };
+        sphereTarget = nextTarget || (target ? measureGlyphSphere(target, glyph, height, anchorRect) : { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 });
         if (!sphereTarget.r) sphere = { ...sphereTarget };
         writeGuardsFromRects(guardRects, height);
       }
@@ -992,24 +1346,35 @@
       tooltip.setAttribute("role", "tooltip");
       tooltip.hidden = true;
       document.body.appendChild(tooltip);
-      function hideProjectTooltip() { tooltip.hidden = true; }
+      let tooltipHideTimer = 0;
+      function hideProjectTooltip() {
+        tooltip.classList.remove("is-visible");
+        clearTimeout(tooltipHideTimer);
+        tooltipHideTimer = setTimeout(() => {
+          if (!tooltip.classList.contains("is-visible")) tooltip.hidden = true;
+        }, 200);
+      }
       function positionTooltip() {
         if (tooltip.hidden) return;
         const margin = 12;
         const half = tooltip.offsetWidth / 2;
         const x = Math.min(innerWidth - half - margin, Math.max(half + margin, sphere.cssX));
-        const y = Math.min(innerHeight - tooltip.offsetHeight - margin, sphere.cssY + sphere.diameter / 2 + 12);
+        const y = Math.min(innerHeight - tooltip.offsetHeight - margin, sphere.cssY + sphere.diameter / 2 + 16);
         tooltip.style.left = `${x}px`;
         tooltip.style.top = `${y}px`;
       }
       function updateProjectTooltip(row) {
         if (!row || document.body.dataset.route !== "projects" || focusPreview) { hideProjectTooltip(); return; }
-        const description = row.querySelector(".project-description");
-        const text = description ? description.textContent.trim() : "";
+        const meta = row.dataset.meta ? row.dataset.meta.trim() : "";
+        const text = meta || (row.tagName === "A" ? "open project →" : "");
         if (!text) { hideProjectTooltip(); return; }
+        clearTimeout(tooltipHideTimer);
         tooltip.textContent = text;
         tooltip.hidden = false;
         positionTooltip();
+        requestAnimationFrame(() => {
+          if (hoveredProjectRow === row) tooltip.classList.add("is-visible");
+        });
       }
       function clearFocusPreview() {
         if (!focusPreview) return;
@@ -1039,6 +1404,15 @@
         row.addEventListener("focusout", event => {
           if (!row.contains(event.relatedTarget)) setHoveredProject(null);
         });
+        row.addEventListener("keydown", event => {
+          if (event.key === "Enter" || event.key === " ") {
+            const marker = row.querySelector(".project-marker");
+            if (marker && window.__dhoniStartRipple) {
+              const rect = marker.getBoundingClientRect();
+              window.__dhoniStartRipple(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            }
+          }
+        });
       }
       document.querySelectorAll(".project-row").forEach(wireProjectRow);
       document.querySelectorAll(".primary-nav a").forEach(link => {
@@ -1051,13 +1425,14 @@
       // DEV placeholders: real project rows only exist on localhost.
       // Production renders "shipping soon." instead.
       if (isDev) {
-        const devRow = (name) => `<li><div class="project-row" tabindex="0"><span class="project-name">${name}</span><span class="project-description">todo — add project details.</span><span class="project-year">todo</span><span class="project-marker" aria-hidden="true">o</span></div></li>`;
+        const devRow = (index, name, meta) => `<li><div class="project-row" tabindex="0" data-meta="${meta}"><span class="project-index">${index}</span><span class="project-name">${name}</span><span class="project-description">todo — add project details.</span><span class="project-year">todo</span><span class="project-marker" aria-hidden="true"></span></div></li>`;
         document.querySelectorAll("[data-dev-rows]").forEach(list => {
           list.hidden = false;
-          list.innerHTML = devRow("project one") + devRow("project two");
+          list.innerHTML = devRow("01", "project one", "draft · awaiting case study") + devRow("02", "project two", "draft · awaiting case study");
           list.querySelectorAll(".project-row").forEach(wireProjectRow);
         });
         document.querySelectorAll("[data-shipping]").forEach(el => { el.hidden = true; });
+        document.querySelectorAll("[data-dev-hint]").forEach(el => { el.hidden = false; });
       }
 
       addEventListener("pointermove", event => {
@@ -1098,7 +1473,18 @@
       addEventListener("mouseout", event => { if (!event.relatedTarget) cursorTargetRadius = 0; });
       addEventListener("blur", () => { cursorTargetRadius = 0; });
       function updateFlowFade() {
-        document.body.classList.toggle("scrolled-past-hero", heroSection.offsetHeight > 0 && scrollY > heroSection.offsetHeight * 0.9);
+        const heroHeight = heroSection.offsetHeight;
+        const isHome = document.body.dataset.route === "home";
+        document.body.classList.toggle("is-scrolled", scrollY > 12);
+        document.body.classList.toggle("scrolled-past-hero", isHome && heroHeight > 0 && scrollY > heroHeight * 0.9);
+        if (!isHome || !heroHeight) {
+          canvas.style.setProperty("--flow-opacity", "1");
+          return;
+        }
+        const progress = Math.min(1, Math.max(0, (scrollY - heroHeight * 0.16) / (heroHeight * 0.52)));
+        const minOpacity = narrowQuery.matches ? 0.22 : 0;
+        const opacity = 1 - progress * (1 - minOpacity);
+        canvas.style.setProperty("--flow-opacity", opacity.toFixed(3));
       }
       addEventListener("scroll", () => {
         const now = performance.now();
@@ -1239,11 +1625,17 @@
         }
         if (anchorDirty) measureSphere();
         // Sphere spring travel runs in parallel with the 250ms route fade.
-        // First measurement snaps; only route changes spring.
+        // Initial appearance blooms smoothly unless reduced-motion is active.
         if (sphere.r === 0 || !sphereTarget.r) {
-          sphere = { ...sphereTarget };
+          if (sphereTarget.r > 0 && !hasInitializedSphere && !reduceQuery.matches) {
+            hasInitializedSphere = true;
+            sphere = { ...sphereTarget, r: sphereTarget.r * 0.12, diameter: sphereTarget.diameter * 0.12 };
+          } else {
+            if (sphereTarget.r > 0) hasInitializedSphere = true;
+            sphere = { ...sphereTarget };
+          }
         } else if (!reduceQuery.matches && sphereTarget.r > 0) {
-          const k = dt ? 1 - Math.exp(-dt * 14) : 1;
+          const k = dt ? 1 - Math.exp(-dt * 12) : 1;
           sphere.x += (sphereTarget.x - sphere.x) * k;
           sphere.y += (sphereTarget.y - sphere.y) * k;
           sphere.r += (sphereTarget.r - sphere.r) * k;
@@ -1390,7 +1782,26 @@
         anchorDirty = true;
         measureSphere();
         start();
+        if (!reduceQuery.matches) {
+          setTimeout(() => { anchorDirty = true; start(); }, 620);
+        }
       });
+
+      const revealItems = document.querySelectorAll(".reveal-item");
+      if (typeof IntersectionObserver === "function" && !reduceQuery.matches && revealItems.length) {
+        document.body.classList.add("has-reveal");
+        const revealObserver = new IntersectionObserver(entries => {
+          entries.forEach((entry, index) => {
+            if (!entry.isIntersecting) return;
+            entry.target.style.transitionDelay = `${index * 70}ms`;
+            entry.target.classList.add("is-revealed");
+            revealObserver.unobserve(entry.target);
+          });
+        }, { threshold: 0.12 });
+        revealItems.forEach(item => revealObserver.observe(item));
+      } else {
+        revealItems.forEach(item => item.classList.add("is-revealed"));
+      }
     })();
   </script>
 </body>
