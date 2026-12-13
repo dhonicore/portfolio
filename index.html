@@ -866,6 +866,10 @@
         IDLE_ENABLED: true,
         IDLE_DELAY_MS: 3000,
         PULSE_DURATION: 1.2,
+        // Critically damped wordmark spring. Ramp lag = 2*velocity/omega, so
+        // omega 24 reproduces the original first-order trailing displacement
+        // (velocity/12) with smooth acceleration instead of step lag.
+        SPRING_OMEGA: 24,
         WOBBLE_AMP: Math.PI / 45,
         WOBBLE_T: 12
       };
@@ -933,6 +937,24 @@
           }
           psi += pulseLight * 0.026;
 
+          // Thin dotted lines on physical pixels: contour distance measured
+          // in buffer pixels via fwidth — 1px core with a soft 1px edge.
+          // Dither is Bayer 4x4 on the physical pixel grid.
+          float phase = psi * uDensity;
+          float fw = max(fwidth(phase), 0.0001);
+          float distPx = abs(fract(phase) - 0.5) / fw;
+          float line = 1.0 - smoothstep(0.6, 1.6, distPx);
+
+          // Exact early-out: with no line intensity the only non-black output
+          // is the sphere disc itself, so pixels outside it skip the falloff,
+          // wake, dash-hash and text-guard math with identical results. This
+          // is the majority of the viewport on every frame.
+          float ds2 = dot(ds, ds);
+          if (line <= 0.0 && ds2 >= sphereRadius * sphereRadius) {
+            gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+            return;
+          }
+
           float wx = smoothstep(0.0, max(sphereRadius * 1.5, 0.12), ds.x);
           float behind = uSphere.z > 0.001 ? wx * exp(-max(ds.x, 0.0) / uWake.y - ds.y * ds.y / (uWake.z * uWake.z)) : 0.0;
 
@@ -945,34 +967,22 @@
             cursorWake = start * exp(-max(along, 0.0) / (uCursor.z * 3.5) - across * across / max(uCursor.z * uCursor.z * 0.3, 0.0001));
           }
 
-          float near = exp(-dot(ds, ds) / uFalloff);
+          float near = exp(-ds2 / uFalloff);
           float fall = mix(uFloor, 1.0, near);
-          float sphereNear = 1.0 - smoothstep(0.0, sphereRadius * 2.5, length(ds));
+          float sphereNear = 1.0 - smoothstep(0.0, sphereRadius * 2.5, sqrt(ds2));
           fall = max(fall, sphereNear);
           if (uCursor.z > 0.0005) {
             float cursorMask = 1.0 - smoothstep(uCursor.z * 1.2, uCursor.z * 2.8, length(dc));
             fall = mix(fall, 1.0, cursorMask);
           }
 
-          // Dotted streamline rendering (restored): iso-contours of psi via
-          // fract distance, soft brightness pulses along phi, radial falloff
-          // (dense near the sphere, sparse far away), then 4x4 Bayer ordered
-          // dither on the buffer pixel grid. No antialiased continuous lines.
           // Early-out: bound ignores only dimming terms (guards, interiors),
           // so it is a safe upper bound. Far dim pixels skip the line math.
           float ampBound = (fall + uFloor) * (1.0 - uWake.x * behind) + pulseLight * 0.55;
-          if (ampBound < 0.02 && dot(ds, ds) > sphereRadius * sphereRadius * 7.0) {
+          if (ampBound < 0.02 && ds2 > sphereRadius * sphereRadius * 7.0) {
             gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
             return;
           }
-
-          // Thin dotted lines on physical pixels: contour distance measured
-          // in buffer pixels via fwidth — 1px core with a soft 1px edge.
-          // Dither is Bayer 4x4 on the physical pixel grid.
-          float phase = psi * uDensity;
-          float fw = max(fwidth(phase), 0.0001);
-          float distPx = abs(fract(phase) - 0.5) / fw;
-          float line = 1.0 - smoothstep(0.6, 1.6, distPx);
 
           // Natural comet dashes. Each streamline gets its own 42-70 CSS px
           // period (56 px base), a full-range 0..1 phase offset, a 30-60 CSS px
@@ -1085,6 +1095,9 @@
       const reduceQuery = matchMedia("(prefers-reduced-motion: reduce)");
       const coarseQuery = matchMedia("(hover: none) and (pointer: coarse)");
       const narrowQuery = matchMedia("(max-width: 767px)");
+      let isReduced = reduceQuery.matches;
+      let isCoarse = coarseQuery.matches;
+      let isNarrow = narrowQuery.matches;
       const heroSection = document.querySelector(".hero");
       let pixelDivisor = BG.BASE_DIVISOR;
       let streamDensity = BG.STREAM_DENSITY;
@@ -1092,7 +1105,12 @@
       let nameNeedsFit = true;
       let sphere = { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 };
       let sphereTarget = { ...sphere };
+      const sphereVel = { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 };
       let hasInitializedSphere = false;
+      const routeTitleEls = Array.from(document.querySelectorAll(".route-title"));
+      let lastDockKey = "";
+      let cssWidth = Math.max(1, canvas.clientWidth);
+      let cssHeight = Math.max(1, canvas.clientHeight);
       const textGuards = new Float32Array(96);
       let textGuardCount = 0;
       let ambient = 0.25;
@@ -1109,8 +1127,16 @@
       let flowAngle = 0;
       let frameNumber = 0;
       let frameTotal = 0;
+      let frameMinMs = 0;
+      let vsyncMs = 16.7;
       let averageFrameMs = 0;
-      const recentFrames = [];
+      const recentFrames = new Float32Array(240);
+      let recentFrameCount = 0;
+      let recentFrameIndex = 0;
+      const recentCpu = new Float32Array(240);
+      let recentCpuCount = 0;
+      let recentCpuIndex = 0;
+      let adaptiveSkipWindows = 2;
       const pulseData = new Float32Array(12);
       const pulses = Array.from({ length: 3 }, () => ({ x: 0, y: 0, born: -100, active: false }));
       let pulseIndex = 0;
@@ -1136,25 +1162,28 @@
         docGuardsCache.clear();
         glyphMetricCache.clear();
       }
-      function snapshotRect(rect) {
-        return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height };
-      }
       function snapshotDocRect(rect) {
         return { left: rect.left + scrollX, top: rect.top + scrollY, right: rect.right + scrollX, bottom: rect.bottom + scrollY, width: rect.width, height: rect.height };
       }
-      function toViewportRect(docRect) {
-        return { left: docRect.left - scrollX, top: docRect.top - scrollY, right: docRect.right - scrollX, bottom: docRect.bottom - scrollY, width: docRect.width, height: docRect.height };
-      }
-      function cachedRect(key, element) {
-        if (anchorRectCache.has(key)) return toViewportRect(anchorRectCache.get(key));
-        const snapshot = snapshotDocRect(element.getBoundingClientRect());
-        anchorRectCache.set(key, snapshot);
-        return toViewportRect(snapshot);
+      const scratchRect = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+      function cachedRectInto(key, element, out) {
+        let doc = anchorRectCache.get(key);
+        if (!doc) {
+          doc = snapshotDocRect(element.getBoundingClientRect());
+          anchorRectCache.set(key, doc);
+        }
+        out.left = doc.left - scrollX;
+        out.top = doc.top - scrollY;
+        out.right = doc.right - scrollX;
+        out.bottom = doc.bottom - scrollY;
+        out.width = doc.width;
+        out.height = doc.height;
+        return out;
       }
 
       function toFlow(clientX, clientY, width, height) {
-        const w = width || Math.max(1, canvas.clientWidth);
-        const h = height || Math.max(1, canvas.clientHeight);
+        const w = width || cssWidth;
+        const h = height || cssHeight;
         const aspect = w / h;
         return [
           (clientX / w * 2 - 1) * aspect,
@@ -1166,7 +1195,7 @@
       // capture-phase pointerdown before any navigation work on desktop, or
       // after tap confirmation on touch.
       function startRipple(clientX, clientY) {
-        if (reduceQuery.matches) return;
+        if (isReduced) return;
         const point = toFlow(clientX, clientY);
         const pulse = pulses[pulseIndex];
         pulse.x = point[0];
@@ -1188,9 +1217,10 @@
         ".page:not([hidden]) .project-description", ".page:not([hidden]) .project-year",
         ".page:not([hidden]) .empty-state", ".site-footer span"
       ].join(",");
-      // Single read pass: all DOM rects are collected and cached in document
-      // coordinates once per layout, then projected into viewport space on scroll.
-      function collectGuardRects(height) {
+      // DOM rects are read once per layout and cached in document coordinates,
+      // then projected into viewport space inline on scroll — no per-frame
+      // DOM reads or intermediate allocations.
+      function getDocGuards() {
         const route = document.body.dataset.route || "home";
         let cached = docGuardsCache.get(route);
         if (!cached) {
@@ -1210,34 +1240,27 @@
           }
           docGuardsCache.set(route, cached);
         }
-        const rects = [];
-        for (const item of cached) {
-          if (rects.length >= 24) break;
+        return cached;
+      }
+      function writeGuards(width, height) {
+        const cached = getDocGuards();
+        const aspect = width / height;
+        const padding = 24 / height;
+        textGuardCount = 0;
+        for (let i = 0; i < cached.length && textGuardCount < 24; i++) {
+          const item = cached[i];
           const top = item.fixed ? item.top : item.top - scrollY;
           const bottom = item.fixed ? item.bottom : item.bottom - scrollY;
           if (bottom < 0 || top > height) continue;
           const left = item.fixed ? item.left : item.left - scrollX;
           const right = item.fixed ? item.right : item.right - scrollX;
-          rects.push({ left, top, right, bottom });
-        }
-        return rects;
-      }
-      function writeGuardsFromRects(rects, width, height) {
-        textGuardCount = 0;
-        for (const rect of rects) {
-          const topLeft = toFlow(rect.left, rect.top, width, height);
-          const bottomRight = toFlow(rect.right, rect.bottom, width, height);
-          const padding = 24 / height;
-          textGuards[textGuardCount * 4] = (topLeft[0] + bottomRight[0]) * 0.5;
-          textGuards[textGuardCount * 4 + 1] = (topLeft[1] + bottomRight[1]) * 0.5;
-          textGuards[textGuardCount * 4 + 2] = Math.abs(bottomRight[0] - topLeft[0]) * 0.5 + padding;
-          textGuards[textGuardCount * 4 + 3] = Math.abs(topLeft[1] - bottomRight[1]) * 0.5 + padding;
+          const o = textGuardCount * 4;
+          textGuards[o] = (((left + right) * 0.5) / width * 2 - 1) * aspect;
+          textGuards[o + 1] = 1 - ((top + bottom) * 0.5) / height * 2;
+          textGuards[o + 2] = (right - left) / width * aspect + padding;
+          textGuards[o + 3] = (bottom - top) / height + padding;
           textGuardCount++;
         }
-      }
-      function measureTextGuards(height) {
-        const width = Math.max(1, canvas.clientWidth);
-        writeGuardsFromRects(collectGuardRects(height), width, height);
       }
 
       let lastFitWidth = 0;
@@ -1271,12 +1294,15 @@
         nameNeedsFit = false;
       }
 
-      function measureGlyphSphere(target, glyph, width, height, preReadRect) {
+      function measureGlyphSphere(target, glyph, width, height, preReadRect, out) {
         const rect = preReadRect || target.getBoundingClientRect();
-        if (!rect.width || !rect.height) return { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 };
-        const cacheKey = `${glyph}:${rect.width.toFixed(2)}:${rect.height.toFixed(2)}`;
-        let metric = glyphMetricCache.get(cacheKey);
-        if (!metric) {
+        const result = out || sphereTarget;
+        if (!rect.width || !rect.height) {
+          result.x = result.y = result.r = result.cssX = result.cssY = result.diameter = 0;
+          return result;
+        }
+        let metric = glyphMetricCache.get(glyph);
+        if (!metric || metric.srcWidth !== rect.width || metric.srcHeight !== rect.height) {
           const style = getComputedStyle(target);
           const fontSize = parseFloat(style.fontSize);
           metricsContext.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
@@ -1287,27 +1313,44 @@
           const fontDescent = metrics.fontBoundingBoxDescent || fontSize * 0.2;
           const baselineOffset = (rect.height - fontAscent - fontDescent) * 0.5 + fontAscent;
           const diameter = Math.max(1, inkAscent + inkDescent);
-          metric = { baselineOffset, diameter };
-          glyphMetricCache.set(cacheKey, metric);
+          metric = { srcWidth: rect.width, srcHeight: rect.height, baselineOffset, diameter };
+          glyphMetricCache.set(glyph, metric);
         }
         const baseline = rect.top + metric.baselineOffset;
         const diameter = metric.diameter;
         const centerX = rect.left + rect.width * 0.5;
         // Disc sits on the baseline, centered on the advance box.
         const centerY = baseline - diameter * 0.5;
-        const flowPoint = toFlow(centerX, centerY, width, height);
-        return { x: flowPoint[0], y: flowPoint[1], r: diameter / height, cssX: centerX, cssY: centerY, diameter };
+        const aspect = width / height;
+        result.x = (centerX / width * 2 - 1) * aspect;
+        result.y = 1 - centerY / height * 2;
+        result.r = diameter / height;
+        result.cssX = centerX;
+        result.cssY = centerY;
+        result.diameter = diameter;
+        return result;
       }
 
+      function applyDockAway(dockRoute) {
+        const key = dockRoute || "";
+        if (key === lastDockKey) return;
+        lastDockKey = key;
+        for (const title of routeTitleEls) {
+          title.classList.toggle("is-docked-away", Boolean(dockRoute && title.closest("#" + dockRoute)));
+        }
+      }
+      function zeroSphere(obj) {
+        obj.x = obj.y = obj.r = obj.cssX = obj.cssY = obj.diameter = 0;
+      }
       function measureSphere() {
         anchorDirty = false;
-        const width = canvas.clientWidth;
-        const height = canvas.clientHeight;
+        const width = cssWidth;
+        const height = cssHeight;
         if (!width || !height) return;
         const route = document.body.dataset.route;
         ambient = route === "home" ? 0.25 : 0.1;
         if (!fontsResolved) {
-          sphereTarget = { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 };
+          zeroSphere(sphereTarget);
           textGuardCount = 0;
           return;
         }
@@ -1316,57 +1359,57 @@
         // change, never from the pre-fit boxes.
         if (route === "home") fitName();
         else nameNeedsFit = true;
-        // READ PASS: collect every DOM rect before any further writes.
-        const guardRects = collectGuardRects(height);
         if (focusPreview) {
           sphereAnchorKind = "nav-focus";
-          sphereTarget = { ...focusPreview };
-          document.querySelectorAll(".route-title").forEach(title => {
-            title.classList.toggle("is-docked-away", title.closest(`#${route}`) !== null);
-          });
-          writeGuardsFromRects(guardRects, width, height);
+          Object.assign(sphereTarget, focusPreview);
+          applyDockAway(route);
+          writeGuards(width, height);
           return;
         }
         let target = null;
         let glyph = "o";
         let kind = "home-o";
-        let anchorRect = null;
-        let nextTarget = null;
         let dockAwayRoute = null;
+        let hasNextTarget = false;
         if (route === "home") {
-          anchorRect = cachedRect("home-o", anchor);
+          cachedRectInto("home-o", anchor, scratchRect);
           target = anchor;
         } else {
           const hoveredMarker = route === "projects" && hoveredProjectRow ? hoveredProjectRow.querySelector(".project-marker") : null;
           if (hoveredMarker) {
-            anchorRect = hoveredMarker.getBoundingClientRect();
-            target = hoveredMarker;
+            const rect = hoveredMarker.getBoundingClientRect();
             kind = "project-marker";
-            const diameter = Math.max(1, Math.max(anchorRect.width, anchorRect.height));
-            const centerX = anchorRect.left + anchorRect.width * 0.5;
-            const centerY = anchorRect.top + anchorRect.height * 0.5;
-            const flowPoint = toFlow(centerX, centerY, width, height);
-            nextTarget = { x: flowPoint[0], y: flowPoint[1], r: diameter / height, cssX: centerX, cssY: centerY, diameter };
+            const diameter = Math.max(1, Math.max(rect.width, rect.height));
+            const centerX = rect.left + rect.width * 0.5;
+            const centerY = rect.top + rect.height * 0.5;
+            const aspect = width / height;
+            sphereTarget.x = (centerX / width * 2 - 1) * aspect;
+            sphereTarget.y = 1 - centerY / height * 2;
+            sphereTarget.r = diameter / height;
+            sphereTarget.cssX = centerX;
+            sphereTarget.cssY = centerY;
+            sphereTarget.diameter = diameter;
+            hasNextTarget = true;
             dockAwayRoute = "projects";
           } else {
             const period = document.querySelector(`#${route} .title-period`);
-            anchorRect = cachedRect(`${route}-period`, period);
+            cachedRectInto(`${route}-period`, period, scratchRect);
             target = period;
             glyph = ".";
             kind = `${route}-period`;
           }
         }
-        document.querySelectorAll(".route-title").forEach(title => {
-          title.classList.toggle("is-docked-away", Boolean(dockAwayRoute && title.closest(`#${dockAwayRoute}`)));
-        });
-        // WRITE PASS: sphere target, guard uniforms.
-        const prevKind = sphereAnchorKind;
+        applyDockAway(dockAwayRoute);
         sphereAnchorKind = kind;
-        sphereTarget = nextTarget || (target ? measureGlyphSphere(target, glyph, width, height, anchorRect) : { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 });
-        if (!sphereTarget.r || (hasInitializedSphere && prevKind === kind && sphere.r > 0)) {
-          sphere = { ...sphereTarget };
+        if (!hasNextTarget) {
+          if (target) measureGlyphSphere(target, glyph, width, height, scratchRect, sphereTarget);
+          else zeroSphere(sphereTarget);
         }
-        writeGuardsFromRects(guardRects, width, height);
+        if (!sphereTarget.r) {
+          Object.assign(sphere, sphereTarget);
+          zeroSphere(sphereVel);
+        }
+        writeGuards(width, height);
       }
 
       function setHoveredProject(row) {
@@ -1392,14 +1435,28 @@
           if (!tooltip.classList.contains("is-visible")) tooltip.hidden = true;
         }, 200);
       }
+      let tooltipW = 0;
+      let tooltipH = 0;
+      let lastTooltipX = -1;
+      let lastTooltipY = -1;
       function positionTooltip() {
         if (tooltip.hidden) return;
+        if (!tooltipW || !tooltipH) {
+          tooltipW = tooltip.offsetWidth;
+          tooltipH = tooltip.offsetHeight;
+          if (!tooltipW || !tooltipH) return;
+        }
         const margin = 12;
-        const half = tooltip.offsetWidth / 2;
+        const half = tooltipW / 2;
         const x = Math.min(innerWidth - half - margin, Math.max(half + margin, sphere.cssX));
-        const y = Math.min(innerHeight - tooltip.offsetHeight - margin, sphere.cssY + sphere.diameter / 2 + 16);
-        tooltip.style.left = `${x}px`;
-        tooltip.style.top = `${y}px`;
+        const y = Math.min(innerHeight - tooltipH - margin, sphere.cssY + sphere.diameter / 2 + 16);
+        const rx = Math.round(x * 10) / 10;
+        const ry = Math.round(y * 10) / 10;
+        if (rx === lastTooltipX && ry === lastTooltipY) return;
+        lastTooltipX = rx;
+        lastTooltipY = ry;
+        tooltip.style.left = `${rx}px`;
+        tooltip.style.top = `${ry}px`;
       }
       function updateProjectTooltip(row) {
         if (!row || document.body.dataset.route !== "projects" || focusPreview) { hideProjectTooltip(); return; }
@@ -1474,7 +1531,7 @@
       }
 
       addEventListener("pointermove", event => {
-        if (reduceQuery.matches || (event.pointerType && event.pointerType !== "mouse")) return;
+        if (isReduced || (event.pointerType && event.pointerType !== "mouse")) return;
         const now = performance.now();
         const point = toFlow(event.clientX, event.clientY);
         if (lastPointerTime) {
@@ -1506,7 +1563,7 @@
       const TAP_MOVE_THRESHOLD_PX = 10;
       let pendingTap = null;
       addEventListener("pointerdown", event => {
-        if (reduceQuery.matches || !event.isPrimary) return;
+        if (isReduced || !event.isPrimary) return;
         if (!event.pointerType || event.pointerType === "mouse") {
           startRipple(event.clientX, event.clientY);
           return;
@@ -1554,7 +1611,7 @@
         let nextOpacity = "1";
         if (isHome && heroHeight) {
           const progress = Math.min(1, Math.max(0, (scrollY - heroHeight * 0.16) / (heroHeight * 0.52)));
-          const minOpacity = narrowQuery.matches ? 0.22 : 0;
+          const minOpacity = isNarrow ? 0.22 : 0;
           const opacity = 1 - progress * (1 - minOpacity);
           nextOpacity = opacity.toFixed(3);
         }
@@ -1568,16 +1625,15 @@
         const now = performance.now();
         const dt = Math.max((now - previousScrollTime) / 1000, 0.001);
         const velocity = Math.abs(scrollY - previousScrollY) / dt;
-        if (!reduceQuery.matches) scrollBoost = Math.min(4, Math.max(scrollBoost, velocity / 1400));
+        if (!isReduced) scrollBoost = Math.min(4, Math.max(scrollBoost, velocity / 1400));
         previousScrollY = scrollY;
         previousScrollTime = now;
-        scrollActiveUntil = now + 180;
         anchorDirty = true;
         flowFadeDirty = true;
-        if (reduceQuery.matches || !canRender()) updateFlowFade();
-        if (reduceQuery.matches) start();
+        if (isReduced || !canRender()) updateFlowFade();
+        if (isReduced) start();
       }, { passive: true });
-      addEventListener("resize", () => { invalidateAnchorCache(); cachedHeroHeight = 0; lastFitWidth = 0; lastFitHeight = 0; pixelDivisor = BG.BASE_DIVISOR; frameNumber = 0; frameTotal = 0; nameNeedsFit = true; anchorDirty = true; start(); }, { passive: true });
+      addEventListener("resize", () => { invalidateAnchorCache(); cachedHeroHeight = 0; lastFitWidth = 0; lastFitHeight = 0; if (!powerLimited) pixelDivisor = BG.BASE_DIVISOR; resetFrameStats(true); tooltipW = 0; tooltipH = 0; lastTooltipX = -1; lastTooltipY = -1; nameNeedsFit = true; anchorDirty = true; start(); }, { passive: true });
       let observedLayout = `${heroSection.clientWidth}:${heroSection.clientHeight}`;
       const layoutObserver = typeof ResizeObserver === "function"
         ? new ResizeObserver(() => {
@@ -1604,7 +1660,7 @@
         start();
       });
       function updateCursor(dt, now, aspect) {
-        if (reduceQuery.matches || coarseQuery.matches) {
+        if (isReduced || isCoarse) {
           cursorTargetRadius = 0;
           cursorRadius = 0;
           virtualCursor = false;
@@ -1638,32 +1694,32 @@
           directionY /= directionLength;
           if (cursorTargetRadius === 0 && cursorRadius < 0.0008) cursorRadius = 0;
         }
-        flowAngle = !reduceQuery.matches && coarseQuery.matches ? BG.WOBBLE_AMP * Math.sin(Math.PI * 2 * clock / BG.WOBBLE_T) : 0;
+        flowAngle = !isReduced && isCoarse ? BG.WOBBLE_AMP * Math.sin(Math.PI * 2 * clock / BG.WOBBLE_T) : 0;
       }
 
       let transitionFreezeUntil = 0;
       let lastDpr = 0;
       function draw(frozen, dpr) {
-        const cssWidth = Math.max(1, canvas.clientWidth);
-        const cssHeight = Math.max(1, canvas.clientHeight);
+        const w = cssWidth;
+        const h = cssHeight;
         // Native resolution: 1 buffer pixel = 1 physical screen pixel.
         // Slow path uses whole divisor steps only, never fractional.
         // During a route transition the buffer is never reallocated.
-        const width = Math.max(1, Math.round(cssWidth * dpr / pixelDivisor));
-        const height = Math.max(1, Math.round(cssHeight * dpr / pixelDivisor));
+        const width = Math.max(1, Math.round(w * dpr / pixelDivisor));
+        const height = Math.max(1, Math.round(h * dpr / pixelDivisor));
         if (!frozen && (canvas.width !== width || canvas.height !== height)) {
           canvas.width = width;
           canvas.height = height;
         }
         gl.viewport(0, 0, width, height);
-        gl.uniform2f(U.res, cssWidth, cssHeight);
-        gl.uniform1f(U.scale, width / cssWidth);
+        gl.uniform2f(U.res, w, h);
+        gl.uniform1f(U.scale, width / w);
         gl.uniform1f(U.time, flowPhase);
-        streamDensity = Math.min(BG.STREAM_DENSITY * (narrowQuery.matches ? BG.MOBILE_DENSITY_SCALE : 1), height / 16);
+        streamDensity = Math.min(BG.STREAM_DENSITY * (isNarrow ? BG.MOBILE_DENSITY_SCALE : 1), height / 16);
         gl.uniform1f(U.density, streamDensity);
         // Comet period ~56 CSS px, shortened on narrow screens.
-        gl.uniform1f(U.dash, cssHeight / 112);
-        gl.uniform1f(U.dashLen, narrowQuery.matches ? BG.MOBILE_DASH_SCALE : 1);
+        gl.uniform1f(U.dash, h / 112);
+        gl.uniform1f(U.dashLen, isNarrow ? BG.MOBILE_DASH_SCALE : 1);
         gl.uniform1f(U.bright, BG.BRIGHT);
         gl.uniform1f(U.falloff, BG.FALLOFF_R2);
         gl.uniform1f(U.floor, ambient);
@@ -1677,7 +1733,7 @@
         for (let i = 0; i < 3; i++) {
           const pulse = pulses[i];
           const age = clock - pulse.born;
-          const active = pulse.active && age <= BG.PULSE_DURATION && !reduceQuery.matches;
+          const active = pulse.active && age <= BG.PULSE_DURATION && !isReduced;
           pulseData[i * 4] = pulse.x;
           pulseData[i * 4 + 1] = pulse.y;
           pulseData[i * 4 + 2] = age;
@@ -1688,19 +1744,58 @@
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
 
+      // Exact critically-damped spring step (target held constant over dt):
+      // unconditionally stable and frame-rate independent at 60/120/144Hz,
+      // with the original trailing displacement under scroll (lag = 2v/omega).
+      function springField(key, decay, omega, dt) {
+        const target = sphereTarget[key];
+        const e0 = sphere[key] - target;
+        const v0 = sphereVel[key];
+        const b = v0 + omega * e0;
+        sphere[key] = target + (e0 + b * dt) * decay;
+        sphereVel[key] = (v0 - omega * b * dt) * decay;
+      }
+      function springSphere(dt) {
+        if (!(dt > 0)) return;
+        const omega = BG.SPRING_OMEGA;
+        const decay = Math.exp(-omega * dt);
+        springField("cssX", decay, omega, dt);
+        springField("cssY", decay, omega, dt);
+        springField("diameter", decay, omega, dt);
+        springField("x", decay, omega, dt);
+        springField("y", decay, omega, dt);
+        springField("r", decay, omega, dt);
+        // Settle exactly once imperceptible (<0.01px) to stop asymptotic creep.
+        if (Math.abs(sphere.cssX - sphereTarget.cssX) < 0.01 &&
+            Math.abs(sphere.cssY - sphereTarget.cssY) < 0.01 &&
+            Math.abs(sphereVel.cssX) < 0.05 && Math.abs(sphereVel.cssY) < 0.05) {
+          Object.assign(sphere, sphereTarget);
+          zeroSphere(sphereVel);
+        }
+      }
+      function resetFrameStats(rewarm) {
+        frameNumber = 0;
+        frameTotal = 0;
+        frameMinMs = 0;
+        if (rewarm) adaptiveSkipWindows = 2;
+      }
       function frame(now) {
         raf = 0;
         if (!canRender()) return;
-        const activeCap = anchorDirty || now < scrollActiveUntil ? 60 : fpsCap;
-        const interval = 1000 / activeCap;
-        if (!anchorDirty && previousTime && now - previousTime < interval - 1) {
-          raf = requestAnimationFrame(frame);
-          return;
+        const cpuStart = performance.now();
+        // One viewport-size read per frame; the canvas is fixed/fullscreen.
+        const cw = canvas.clientWidth;
+        const ch = canvas.clientHeight;
+        if (cw && ch && (cw !== cssWidth || ch !== cssHeight)) {
+          cssWidth = cw;
+          cssHeight = ch;
+          invalidateAnchorCache();
+          anchorDirty = true;
         }
         const rawFrameMs = previousTime ? now - previousTime : 0;
-        const dt = previousTime ? Math.min(rawFrameMs / 1000, 0.05) : 0;
+        const dt = previousTime ? Math.min(rawFrameMs / 1000, 0.1) : 0;
         previousTime = now;
-        if (!reduceQuery.matches) {
+        if (!isReduced) {
           clock += dt;
           scrollBoost *= Math.exp(-dt * 3.2);
           flowPhase += dt * BG.FLOW_SPEED * (1 + scrollBoost);
@@ -1710,66 +1805,87 @@
         // Sphere spring travel runs in parallel with the 250ms route fade.
         // Initial appearance blooms smoothly unless reduced-motion is active.
         if (sphere.r === 0 || !sphereTarget.r) {
-          if (sphereTarget.r > 0 && !hasInitializedSphere && !reduceQuery.matches) {
+          if (sphereTarget.r > 0 && !hasInitializedSphere && !isReduced) {
             hasInitializedSphere = true;
-            sphere = { ...sphereTarget, r: sphereTarget.r * 0.12, diameter: sphereTarget.diameter * 0.12 };
+            Object.assign(sphere, sphereTarget);
+            sphere.r = sphereTarget.r * 0.12;
+            sphere.diameter = sphereTarget.diameter * 0.12;
+            zeroSphere(sphereVel);
           } else {
             if (sphereTarget.r > 0) hasInitializedSphere = true;
-            sphere = { ...sphereTarget };
+            Object.assign(sphere, sphereTarget);
+            zeroSphere(sphereVel);
           }
-        } else if (!reduceQuery.matches && sphereTarget.r > 0) {
-          const k = dt ? 1 - Math.exp(-dt * 12) : 1;
-          sphere.x += (sphereTarget.x - sphere.x) * k;
-          sphere.y += (sphereTarget.y - sphere.y) * k;
-          sphere.r += (sphereTarget.r - sphere.r) * k;
-          sphere.cssX += (sphereTarget.cssX - sphere.cssX) * k;
-          sphere.cssY += (sphereTarget.cssY - sphere.cssY) * k;
-          sphere.diameter += (sphereTarget.diameter - sphere.diameter) * k;
+        } else if (!isReduced && sphereTarget.r > 0) {
+          springSphere(dt);
         } else {
-          sphere = { ...sphereTarget };
+          Object.assign(sphere, sphereTarget);
+          zeroSphere(sphereVel);
         }
         // Native DPR tracking: a DPR change rechecks from native resolution.
         const rawDpr = window.devicePixelRatio || 1;
-        const dpr = coarseQuery.matches || narrowQuery.matches ? Math.min(rawDpr, 2) : rawDpr;
+        const dpr = isCoarse || isNarrow ? Math.min(rawDpr, 2) : rawDpr;
         if (dpr !== lastDpr) {
           lastDpr = dpr;
-          pixelDivisor = BG.BASE_DIVISOR;
-          frameNumber = 0;
-          frameTotal = 0;
+          if (!powerLimited) pixelDivisor = BG.BASE_DIVISOR;
+          resetFrameStats(true);
         }
-        updateCursor(dt, now, canvas.clientWidth / Math.max(canvas.clientHeight, 1));
+        updateCursor(dt, now, cssWidth / Math.max(cssHeight, 1));
         positionTooltip();
         draw(now < transitionFreezeUntil, dpr);
 
+        const cpuMs = performance.now() - cpuStart;
+        recentCpu[recentCpuIndex] = cpuMs;
+        recentCpuIndex = (recentCpuIndex + 1) % recentCpu.length;
+        if (recentCpuCount < recentCpu.length) recentCpuCount++;
         if (rawFrameMs > 0 && rawFrameMs < 250) {
-          recentFrames.push(rawFrameMs);
-          if (recentFrames.length > 240) recentFrames.shift();
+          recentFrames[recentFrameIndex] = rawFrameMs;
+          recentFrameIndex = (recentFrameIndex + 1) % recentFrames.length;
+          if (recentFrameCount < recentFrames.length) recentFrameCount++;
           frameTotal += rawFrameMs;
+          frameMinMs = frameNumber ? Math.min(frameMinMs, rawFrameMs) : rawFrameMs;
           frameNumber++;
           if (frameNumber === BG.ADAPTIVE_FRAMES) {
             averageFrameMs = frameTotal / BG.ADAPTIVE_FRAMES;
-            const budget = Math.max(BG.FRAME_BUDGET_MS, interval + 4);
-            if (!softwareRenderer && performance.now() >= transitionFreezeUntil && averageFrameMs > budget) {
+            // Estimate the display interval from the fastest recent frames so
+            // the budget tracks 120Hz (8.33ms) instead of assuming 60Hz.
+            vsyncMs = Math.min(34, Math.max(4, frameMinMs || vsyncMs));
+            const budget = vsyncMs * 1.5;
+            // Skip warmup windows (shader compile, font load) so capable
+            // devices are not permanently dropped to half resolution.
+            if (adaptiveSkipWindows > 0) {
+              adaptiveSkipWindows--;
+            } else if (!softwareRenderer && !powerLimited && now >= transitionFreezeUntil && averageFrameMs > budget) {
               pixelDivisor = BG.SLOW_DIVISOR;
             }
-            frameNumber = 0;
-            frameTotal = 0;
+            resetFrameStats();
           }
         }
-        if (!reduceQuery.matches) raf = requestAnimationFrame(frame);
+        if (!isReduced) raf = requestAnimationFrame(frame);
       }
 
       let heroVisible = true;
-      let fpsCap = 60;
+      let fpsCap = 0; // uncapped: rAF runs at the display refresh rate
       let battery = null;
-      let scrollActiveUntil = 0;
+      let powerLimited = false;
       function canRender() {
         if (document.hidden) return false;
         if (document.body.dataset.route === "home" && !heroVisible) return false;
         return true;
       }
-      function updateFpsCap() {
-        fpsCap = coarseQuery.matches || (battery && battery.charging === false) ? 30 : 60;
+      // Power saving lowers render resolution instead of throttling frames,
+      // so motion stays at the display rate on battery as well.
+      function applyPowerMode() {
+        const limited = Boolean(battery && battery.charging === false);
+        if (limited && !powerLimited) {
+          powerLimited = true;
+          pixelDivisor = BG.SLOW_DIVISOR;
+          resetFrameStats(true);
+        } else if (!limited && powerLimited) {
+          powerLimited = false;
+          pixelDivisor = BG.BASE_DIVISOR;
+          resetFrameStats(true);
+        }
       }
       function syncLoop() {
         if (canRender()) start();
@@ -1778,11 +1894,11 @@
       if (typeof navigator.getBattery === "function") {
         navigator.getBattery().then(result => {
           battery = result;
-          updateFpsCap();
-          if (battery.addEventListener) battery.addEventListener("chargingchange", updateFpsCap);
-        }).catch(() => updateFpsCap());
+          applyPowerMode();
+          if (battery.addEventListener) battery.addEventListener("chargingchange", applyPowerMode);
+        }).catch(() => applyPowerMode());
       } else {
-        updateFpsCap();
+        applyPowerMode();
       }
       const heroObserver = typeof IntersectionObserver === "function"
         ? new IntersectionObserver(entries => {
@@ -1803,17 +1919,24 @@
       }
       document.addEventListener("visibilitychange", syncLoop);
       reduceQuery.addEventListener("change", () => {
+        isReduced = reduceQuery.matches;
         cursorRadius = 0;
         pulses.forEach(pulse => { pulse.active = false; });
         stop();
         start();
       });
-      coarseQuery.addEventListener("change", () => { cursorRadius = 0; updateFpsCap(); syncLoop(); });
-      narrowQuery.addEventListener("change", () => { updateFlowFade(); anchorDirty = true; start(); });
+      coarseQuery.addEventListener("change", () => { isCoarse = coarseQuery.matches; cursorRadius = 0; syncLoop(); });
+      narrowQuery.addEventListener("change", () => { isNarrow = narrowQuery.matches; updateFlowFade(); anchorDirty = true; start(); });
 
       window.__bgMetrics = () => {
-        const samples = recentFrames.slice(-120).sort((a, b) => a - b);
+        const samples = Array.from(recentFrames.subarray(0, recentFrameCount)).sort((a, b) => a - b);
         const mean = samples.length ? samples.reduce((sum, value) => sum + value, 0) / samples.length : 0;
+        let cpuMean = 0;
+        if (recentCpuCount) {
+          let cpuSum = 0;
+          for (let i = 0; i < recentCpuCount; i++) cpuSum += recentCpu[i];
+          cpuMean = cpuSum / recentCpuCount;
+        }
         return {
           renderer,
           softwareRenderer,
@@ -1832,7 +1955,12 @@
           averageFrameMs: mean,
           p95FrameMs: samples.length ? samples[Math.min(samples.length - 1, Math.floor(samples.length * 0.95))] : 0,
           sampleCount: samples.length,
+          frameCpuMs: cpuMean,
+          displayIntervalMs: vsyncMs,
+          refreshHz: Math.round(1000 / vsyncMs),
           sphere: { ...sphere },
+          sphereTarget: { ...sphereTarget },
+          sphereLagPx: +(sphere.cssY - sphereTarget.cssY).toFixed(3),
           sphereAnchorKind,
           activePulses: pulses.filter(pulse => pulse.active).length,
           transitionFrozen: performance.now() < transitionFreezeUntil,
