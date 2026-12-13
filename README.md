@@ -5,7 +5,7 @@ A monochrome portfolio built as one static HTML file with local fonts and a raw-
 ## Run
 
 ```bash
-cd "/home/dhon1/portfolio website"
+cd /home/dhon1/portfolio
 python3 -m http.server 8001
 # open http://localhost:8001
 ```
@@ -17,6 +17,9 @@ There is no build step, framework, external font request, or runtime dependency.
 ```text
 .
 ├── index.html              # site, styles, routing, shader, and interactions
+├── config.js               # contact email (PORTFOLIO_CONFIG.EMAIL)
+├── robots.txt              # crawler rules and sitemap pointer
+├── sitemap.xml             # home, projects, and writing URLs
 ├── fonts/
 │   ├── display.woff2       # Syne 800 — name and section titles only
 │   ├── ui.woff2            # Familjen Grotesk 400
@@ -31,10 +34,16 @@ There is no build step, framework, external font request, or runtime dependency.
 
 ## Design
 
-- The home viewport contains lowercase 15px navigation and text social links, the large `Dhoni` wordmark, and a two-line 17px bio draft above the name, marked `TODO` in the source.
+- The home viewport contains lowercase 15px navigation and text social links, the large `Dhoni` wordmark, a two-line bio, and a scroll cue into the selected work.
 - Each name letter has its own span. JavaScript measures the natural word width and sets an uncapped font size so it spans margin to margin. The hidden `o` reserves its glyph space and supplies the sphere anchor; the shader renders the shaded, ordered-dither sphere in its place.
 - The display face is restricted to the name and section titles. UI copy is lowercase and uses the local UI face. Both fonts use `font-display: swap`; the display font is preloaded.
-- Projects and writing remain available below the home viewport and through the subpage routes. Both project lists contain two visible TODO placeholders with sphere markers. There are no hero contrast panels, staggered reveals, role/status lines, CTA, or scroll cue.
+- Projects and writing remain available below the home viewport and through the subpage routes. Both lists show NoBunk and ArthaCheck with live-site and source links, sphere markers, and a hover/focus tooltip. There are no hero contrast panels, staggered reveals, role/status lines, or CTA.
+
+## Fallbacks and accessibility
+
+- Without JavaScript, all sections render stacked, the wordmark scales down on narrow screens, and the static email link stays visible. The copy button stays hidden because it needs JavaScript.
+- If WebGL is unavailable, the page switches to the static gradient, fits the wordmark to the hero, shows the sphere period, and provides the same project tooltips on hover and keyboard focus. A lost context hides the canvas, swaps to the static treatment, and rebuilds the shader when the context is restored.
+- Copy failures are reported visibly and through a polite live region, with a select-and-copy hint. The skip link sits above the fixed header, route changes update the title and social metadata and focus the new heading, and reduced-motion users get immediate route swaps without fades or flow animation.
 
 ## Flow renderer
 
@@ -89,7 +98,7 @@ The display-font audit covers every character in `Dhoni`, `projects`, `writing`,
 
 ## Route switching
 
-- Nav `pointerdown`/`touchstart` listeners run in the capture phase and synchronously seed the shader ripple before any navigation work; the route swap is deferred two `requestAnimationFrame` ticks so the first ripple frames render first.
+- Nav `pointerdown`/`touchstart` listeners run in the capture phase and synchronously seed the shader ripple before any navigation work; the route swap is deferred 250 ms (or runs immediately with reduced motion) so the first ripple frames render first. Clicking the current route or another route during that window cancels the pending swap instead of leaving a stale timer.
 - The switch path does uniform-only updates (no shader recompilation), freezes the adaptive scaler and buffer reallocations for 600 ms, batches all `getBoundingClientRect` reads in one pass before any writes, caches anchor rects per route (invalidated only on resize/font load), and never loads fonts inside the switch.
 - Incoming pages fade in over 250 ms (`opacity`/`transform` only, `will-change` set) while the sphere springs to its new anchor in parallel.
 - 4x-CPU-throttled Performance traces for home → projects → blog show no task over 50 ms on desktop (max ~4.3 ms) or mobile (max ~5.1 ms).

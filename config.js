@@ -1,5 +1,5 @@
 const PORTFOLIO_CONFIG = Object.freeze({
-  EMAIL: "hi@your-email.dev"
+  EMAIL: "dhonicore@gmail.com"
 });
 
 window.PORTFOLIO_CONFIG = PORTFOLIO_CONFIG;

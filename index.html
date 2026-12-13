@@ -8,16 +8,18 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="Dhoni - design engineer, Bengaluru">
   <meta property="og:description" content="Design engineer in Bengaluru building LLM agents and the interfaces around them.">
-  <meta property="og:image" content="/og.png">
+  <meta property="og:image" content="https://dhon1.vercel.app/og.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Dhoni wordmark on black">
   <meta property="og:site_name" content="Dhoni">
+  <meta property="og:url" content="https://dhon1.vercel.app/">
+  <link rel="canonical" href="https://dhon1.vercel.app/">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Dhoni - design engineer, Bengaluru">
   <meta name="twitter:description" content="Design engineer in Bengaluru building LLM agents and the interfaces around them.">
-  <meta name="twitter:image" content="/og.png">
+  <meta name="twitter:image" content="https://dhon1.vercel.app/og.png">
   <meta name="twitter:image:alt" content="Dhoni wordmark on black">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/display.woff2" as="font" type="font/woff2" crossorigin>
@@ -68,12 +70,12 @@
         #000;
     }
     html.no-webgl .sphere-anchor { visibility: visible; }
+    html.no-webgl .title-period { visibility: visible; }
     body {
       display: flex;
       flex-direction: column;
       min-height: 100svh;
       margin: 0;
-      min-width: 320px;
       background: transparent;
       color: var(--white);
       font-family: var(--font-ui);
@@ -84,13 +86,24 @@
       text-rendering: optimizelegibility;
     }
     a { color: inherit; text-decoration: none; }
-    a:focus-visible, button:focus-visible, .project-row:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
-    main:focus { outline: none; }
+    a:focus-visible, button:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+    main:focus, .name:focus, .route-title:focus { outline: none; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
     .skip-link {
       position: fixed;
       top: 12px;
       left: var(--margin);
-      z-index: 10;
+      z-index: 60;
       padding: 8px 12px;
       background: #000;
       color: #fff;
@@ -196,6 +209,10 @@
       color: #000;
       background: #fff;
       border-color: #fff;
+    }
+    .copy-email.is-error {
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.55);
     }
     .primary-nav a[aria-current="page"] { color: #fff; }
     .primary-nav a[aria-current="page"]::after {
@@ -323,6 +340,7 @@
     }
     body.is-scrolled .scroll-cue {
       opacity: 0;
+      visibility: hidden;
       pointer-events: none;
       transform: translateX(-50%) translateY(6px);
     }
@@ -369,9 +387,10 @@
     }
     .section-head {
       display: flex;
+      flex-wrap: wrap;
       align-items: baseline;
       justify-content: space-between;
-      gap: 16px;
+      gap: 6px 16px;
       margin: 0 0 14px;
     }
     .section-title, .route-title {
@@ -384,8 +403,21 @@
       white-space: nowrap;
     }
     .section-link {
+      margin-left: auto;
       font-size: 14px;
       white-space: nowrap;
+    }
+    .section-link .arrow {
+      width: 12px;
+      height: 12px;
+      margin-left: 5px;
+      overflow: visible;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      vertical-align: -1px;
     }
     .section-lead {
       max-width: 38ch;
@@ -412,7 +444,7 @@
     }
     .project-list li:last-child .project-row { border-bottom: 1px solid var(--rule); }
     .project-row:hover,
-    .project-row:focus-visible {
+    .project-row:focus-within {
       background-color: rgba(255, 255, 255, 0.035);
       border-top-color: #444;
     }
@@ -426,7 +458,7 @@
       transition: color 200ms ease;
     }
     .project-row:hover .project-index,
-    .project-row:focus-visible .project-index { color: var(--muted); }
+    .project-row:focus-within .project-index { color: var(--muted); }
     .project-name {
       grid-column: 2;
       grid-row: 1;
@@ -436,7 +468,7 @@
       transition: transform 240ms var(--ease-out);
     }
     .project-row:hover .project-name,
-    .project-row:focus-visible .project-name { transform: translateX(6px); }
+    .project-row:focus-within .project-name { transform: translateX(6px); }
     .project-description {
       grid-column: 2;
       grid-row: 2;
@@ -446,7 +478,7 @@
       transition: transform 240ms var(--ease-out), color 200ms ease;
     }
     .project-row:hover .project-description,
-    .project-row:focus-visible .project-description { transform: translateX(6px); }
+    .project-row:focus-within .project-description { transform: translateX(6px); }
     .project-year {
       grid-column: 3;
       grid-row: 1 / span 2;
@@ -457,7 +489,7 @@
       transition: color 200ms ease;
     }
     .project-row:hover .project-year,
-    .project-row:focus-visible .project-year { color: var(--muted); }
+    .project-row:focus-within .project-year { color: var(--muted); }
     .project-marker {
       grid-column: 4;
       grid-row: 1 / span 2;
@@ -570,6 +602,10 @@
     @media (max-width: 370px) {
       .primary-nav, .social-links { gap: 12px; }
     }
+    @media (max-width: 340px) {
+      .site-header { gap: 12px; padding-inline: 14px; }
+      .primary-nav, .social-links { gap: 8px; }
+    }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
       .page.route-fade-in,
@@ -599,6 +635,20 @@
       }
     }
   </style>
+  <noscript>
+    <style>
+      html {
+        background:
+          radial-gradient(ellipse 55% 45% at 66% 56%, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0) 72%),
+          #000;
+      }
+      .page[hidden] { display: block !important; }
+      .sphere-anchor, .title-period { visibility: visible !important; }
+      @media (max-width: 640px) {
+        .name { font-size: 18vw !important; }
+      }
+    </style>
+  </noscript>
 </head>
 <body>
   <canvas id="flow" aria-hidden="true"></canvas>
@@ -610,9 +660,9 @@
       <a href="/projects/" data-route="projects">projects</a>
     </nav>
     <nav class="social-links" aria-label="social links">
-      <span class="email-group nav-email-group" data-email-group hidden>
-        <a class="contact-email nav-email" data-contact-email href="mailto:hi@your-email.dev"></a>
-        <button class="copy-email" type="button" data-copy-email aria-label="copy email address">copy</button>
+      <span class="email-group nav-email-group" data-email-group>
+        <a class="contact-email nav-email" data-contact-email href="mailto:dhonicore@gmail.com">dhonicore@gmail.com</a>
+        <button class="copy-email" type="button" data-copy-email aria-label="copy email address" hidden>copy</button>
       </span>
       <span class="freelance">open for freelance</span>
       <a href="https://github.com/dhonicore" target="_blank" rel="noopener noreferrer" aria-label="GitHub (opens in new tab)">github</a>
@@ -624,12 +674,11 @@
     <section id="home" class="page">
       <div class="hero">
         <div class="hero-content">
-          <h1 class="name" aria-label="Dhoni"><span aria-hidden="true">D</span><span aria-hidden="true">h</span><span class="sphere-anchor" aria-hidden="true">o</span><span aria-hidden="true">n</span><span aria-hidden="true">i</span></h1>
-          <!-- TODO: approve this draft bio. -->
+          <h1 class="name" tabindex="-1" aria-label="Dhoni"><span aria-hidden="true">D</span><span aria-hidden="true">h</span><span class="sphere-anchor" aria-hidden="true">o</span><span aria-hidden="true">n</span><span aria-hidden="true">i</span></h1>
           <p class="bio">design engineer. bengaluru.<br>ships LLM agents + the UI around them.</p>
-          <span class="email-group hero-email-wrap" data-email-group hidden>
-            <a class="contact-email hero-email" data-contact-email href="mailto:hi@your-email.dev"></a>
-            <button class="copy-email" type="button" data-copy-email aria-label="copy email address">copy</button>
+          <span class="email-group hero-email-wrap" data-email-group>
+            <a class="contact-email hero-email" data-contact-email href="mailto:dhonicore@gmail.com">dhonicore@gmail.com</a>
+            <button class="copy-email" type="button" data-copy-email aria-label="copy email address" hidden>copy</button>
           </span>
         </div>
         <a class="scroll-cue" href="#home-details" aria-label="scroll to selected work and writing">
@@ -642,18 +691,18 @@
           <section class="reveal-item" aria-labelledby="selected-projects">
             <div class="section-head">
               <h2 class="section-title" id="selected-projects">projects</h2>
-              <a class="section-link" href="/projects/" data-route-link="projects">all projects →</a>
+              <a class="section-link" href="/projects/" data-route-link="projects">all projects<svg class="arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 6h9M7 2.5 10.5 6 7 9.5"/></svg></a>
             </div>
             <p class="section-lead">selected work and experiments.</p>
             <ul class="project-list">
-              <li><div class="project-row" tabindex="0" data-meta="live site · source code"><span class="project-index">01</span><a class="project-name" href="https://nobunk.vercel.app" target="_blank" rel="noopener noreferrer" aria-label="NoBunk live site (opens in new tab)">NoBunk</a><span class="project-description">todo — add project details.</span><a class="project-year" href="https://github.com/dhonicore/no-bunk" target="_blank" rel="noopener noreferrer" aria-label="NoBunk source code on GitHub (opens in new tab)">todo</a><span class="project-marker" aria-hidden="true"></span></div></li>
-              <li><div class="project-row" tabindex="0" data-meta="live site · source code"><span class="project-index">02</span><a class="project-name" href="https://arthacheck.vercel.app" target="_blank" rel="noopener noreferrer" aria-label="ArthaCheck live site (opens in new tab)">ArthaCheck</a><span class="project-description">todo — add project details.</span><a class="project-year" href="https://github.com/dhonicore/arthaCheck" target="_blank" rel="noopener noreferrer" aria-label="ArthaCheck source code on GitHub (opens in new tab)">todo</a><span class="project-marker" aria-hidden="true"></span></div></li>
+              <li><div class="project-row" data-meta="live site · source code"><span class="project-index">01</span><a class="project-name" href="https://nobunk.vercel.app" target="_blank" rel="noopener noreferrer" aria-label="NoBunk live site (opens in new tab)">NoBunk</a><span class="project-description">Attendance forecasting for students.</span><a class="project-year" href="https://github.com/dhonicore/no-bunk" target="_blank" rel="noopener noreferrer" aria-label="NoBunk source code on GitHub (opens in new tab)">2026</a><span class="project-marker" aria-hidden="true"></span></div></li>
+              <li><div class="project-row" data-meta="live site · source code"><span class="project-index">02</span><a class="project-name" href="https://arthacheck.vercel.app" target="_blank" rel="noopener noreferrer" aria-label="ArthaCheck live site (opens in new tab)">ArthaCheck</a><span class="project-description">Loan cost and affordability checker.</span><a class="project-year" href="https://github.com/dhonicore/arthaCheck" target="_blank" rel="noopener noreferrer" aria-label="ArthaCheck source code on GitHub (opens in new tab)">2026</a><span class="project-marker" aria-hidden="true"></span></div></li>
             </ul>
           </section>
           <section class="reveal-item" aria-labelledby="selected-writing">
             <div class="section-head">
               <h2 class="section-title" id="selected-writing">writing</h2>
-              <a class="section-link" href="/blog/" data-route-link="blog">all writing →</a>
+              <a class="section-link" href="/blog/" data-route-link="blog">all writing<svg class="arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 6h9M7 2.5 10.5 6 7 9.5"/></svg></a>
             </div>
             <p class="section-lead">notes on design, engineering, and things i’m learning.</p>
             <p class="empty-state">no essays published yet. drafts in progress.</p>
@@ -663,56 +712,91 @@
     </section>
     <section id="blog" class="page route" hidden>
       <div class="route-inner">
-        <h1 class="route-title" aria-label="writing"><span class="route-title-text">writing</span><span class="title-period" aria-hidden="true">.</span></h1>
+        <h1 class="route-title" tabindex="-1" aria-label="writing"><span class="route-title-text">writing</span><span class="title-period" aria-hidden="true">.</span></h1>
         <p class="route-copy">notes on design, engineering, and things i’m learning.</p>
         <p class="empty-state">no essays published yet. drafts in progress.</p>
       </div>
     </section>
     <section id="projects" class="page route" hidden>
       <div class="route-inner">
-        <h1 class="route-title" aria-label="projects"><span class="route-title-text">projects</span><span class="title-period" aria-hidden="true">.</span></h1>
+        <h1 class="route-title" tabindex="-1" aria-label="projects"><span class="route-title-text">projects</span><span class="title-period" aria-hidden="true">.</span></h1>
         <p class="route-copy">selected work and experiments.</p>
         <p class="route-hint" hidden>hover or focus a row to dock the sphere.</p>
         <ul class="project-list">
-          <li><div class="project-row" tabindex="0" data-meta="live site · source code"><span class="project-index">01</span><a class="project-name" href="https://nobunk.vercel.app" target="_blank" rel="noopener noreferrer" aria-label="NoBunk live site (opens in new tab)">NoBunk</a><span class="project-description">todo — add project details.</span><a class="project-year" href="https://github.com/dhonicore/no-bunk" target="_blank" rel="noopener noreferrer" aria-label="NoBunk source code on GitHub (opens in new tab)">todo</a><span class="project-marker" aria-hidden="true"></span></div></li>
-          <li><div class="project-row" tabindex="0" data-meta="live site · source code"><span class="project-index">02</span><a class="project-name" href="https://arthacheck.vercel.app" target="_blank" rel="noopener noreferrer" aria-label="ArthaCheck live site (opens in new tab)">ArthaCheck</a><span class="project-description">todo — add project details.</span><a class="project-year" href="https://github.com/dhonicore/arthaCheck" target="_blank" rel="noopener noreferrer" aria-label="ArthaCheck source code on GitHub (opens in new tab)">todo</a><span class="project-marker" aria-hidden="true"></span></div></li>
+          <li><div class="project-row" data-meta="live site · source code"><span class="project-index">01</span><a class="project-name" href="https://nobunk.vercel.app" target="_blank" rel="noopener noreferrer" aria-label="NoBunk live site (opens in new tab)">NoBunk</a><span class="project-description">Attendance forecasting for students.</span><a class="project-year" href="https://github.com/dhonicore/no-bunk" target="_blank" rel="noopener noreferrer" aria-label="NoBunk source code on GitHub (opens in new tab)">2026</a><span class="project-marker" aria-hidden="true"></span></div></li>
+          <li><div class="project-row" data-meta="live site · source code"><span class="project-index">02</span><a class="project-name" href="https://arthacheck.vercel.app" target="_blank" rel="noopener noreferrer" aria-label="ArthaCheck live site (opens in new tab)">ArthaCheck</a><span class="project-description">Loan cost and affordability checker.</span><a class="project-year" href="https://github.com/dhonicore/arthaCheck" target="_blank" rel="noopener noreferrer" aria-label="ArthaCheck source code on GitHub (opens in new tab)">2026</a><span class="project-marker" aria-hidden="true"></span></div></li>
         </ul>
       </div>
     </section>
   </main>
+  <p class="sr-only" id="copy-status" role="status" aria-live="polite"></p>
   <footer class="site-footer"><span>© 2026 dhoni</span><span>bengaluru, india</span></footer>
   <script src="/config.js"></script>
   <script>
     (() => {
       const contact = window.PORTFOLIO_CONFIG;
-      if (contact && contact.EMAIL) {
-        document.querySelectorAll("[data-contact-email]").forEach(link => {
-          link.href = `mailto:${contact.EMAIL}`;
-          link.textContent = contact.EMAIL;
-        });
-        document.querySelectorAll("[data-email-group]").forEach(group => { group.hidden = false; });
-        let copyResetTimer = 0;
-        document.querySelectorAll("[data-copy-email]").forEach(btn => {
-          btn.addEventListener("click", async () => {
-            try {
-              if (navigator.clipboard && navigator.clipboard.writeText) {
-                await navigator.clipboard.writeText(contact.EMAIL);
-              }
-            } catch (e) {}
-            document.querySelectorAll("[data-copy-email]").forEach(other => {
-              other.textContent = "copied";
-              other.classList.add("is-copied");
-            });
-            clearTimeout(copyResetTimer);
-            copyResetTimer = setTimeout(() => {
-              document.querySelectorAll("[data-copy-email]").forEach(other => {
-                other.textContent = "copy";
-                other.classList.remove("is-copied");
-              });
-            }, 1600);
-          });
-        });
+      const email = (contact && contact.EMAIL) || "dhonicore@gmail.com";
+      document.querySelectorAll("[data-contact-email]").forEach(link => {
+        link.href = `mailto:${email}`;
+        link.textContent = email;
+      });
+      document.querySelectorAll("[data-email-group]").forEach(group => { group.hidden = false; });
+
+      const copyButtons = Array.from(document.querySelectorAll("[data-copy-email]"));
+      const copyStatus = document.getElementById("copy-status");
+      let copyResetTimer = 0;
+      function copyEmail(value) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          try {
+            return navigator.clipboard.writeText(value).then(() => true, () => copyEmailFallback(value));
+          } catch (e) {
+            // Fall through to the legacy path.
+          }
+        }
+        return Promise.resolve(copyEmailFallback(value));
       }
+      function copyEmailFallback(value) {
+        const field = document.createElement("textarea");
+        field.value = value;
+        field.setAttribute("readonly", "");
+        field.style.cssText = "position:fixed;top:0;left:-9999px;opacity:0";
+        document.body.appendChild(field);
+        field.select();
+        field.setSelectionRange(0, value.length);
+        let copied = false;
+        try { copied = document.execCommand("copy"); } catch (e) { copied = false; }
+        field.remove();
+        return copied;
+      }
+      function renderCopyState(state) {
+        const label = state === "copied"
+          ? "email copied to clipboard"
+          : state === "error"
+            ? "copy failed. select the email address instead"
+            : "copy email address";
+        copyButtons.forEach(btn => {
+          btn.textContent = state === "copied" ? "copied" : state === "error" ? "failed" : "copy";
+          btn.classList.toggle("is-copied", state === "copied");
+          btn.classList.toggle("is-error", state === "error");
+          btn.setAttribute("aria-label", label);
+        });
+        if (copyStatus) {
+          copyStatus.textContent = state === "copied"
+            ? "Email address copied to clipboard."
+            : state === "error"
+              ? "Could not copy the email address. Select it and copy manually."
+              : "";
+        }
+      }
+      copyButtons.forEach(btn => {
+        btn.hidden = false;
+        btn.addEventListener("click", async () => {
+          const copied = await copyEmail(email);
+          clearTimeout(copyResetTimer);
+          renderCopyState(copied ? "copied" : "error");
+          copyResetTimer = setTimeout(() => renderCopyState("idle"), 1800);
+        });
+      });
       const scrollCue = document.querySelector(".scroll-cue");
       if (scrollCue) {
         scrollCue.addEventListener("click", event => {
@@ -725,11 +809,51 @@
       }
       const routes = ["home", "blog", "projects"];
       const paths = { home: "/", blog: "/blog/", projects: "/projects/" };
+      const routeMeta = {
+        home: {
+          title: "Dhoni - design engineer, Bengaluru",
+          description: "Design engineer in Bengaluru building LLM agents and the interfaces around them."
+        },
+        blog: {
+          title: "Writing - Dhoni",
+          description: "Notes on design, engineering, and things I'm learning."
+        },
+        projects: {
+          title: "Projects - Dhoni",
+          description: "Selected work and experiments by Dhoni, a design engineer in Bengaluru."
+        }
+      };
+      function setMeta(selector, value) {
+        const element = document.querySelector(selector);
+        if (element) element.setAttribute("content", value);
+      }
+      function updateRouteMeta(route) {
+        const meta = routeMeta[route] || routeMeta.home;
+        const url = new URL(paths[route] || paths.home, location.href).href;
+        const image = new URL("/og.png", location.href).href;
+        document.title = meta.title;
+        setMeta('meta[name="description"]', meta.description);
+        setMeta('meta[property="og:title"]', meta.title);
+        setMeta('meta[name="twitter:title"]', meta.title);
+        setMeta('meta[property="og:description"]', meta.description);
+        setMeta('meta[name="twitter:description"]', meta.description);
+        setMeta('meta[property="og:url"]', url);
+        setMeta('meta[property="og:image"]', image);
+        setMeta('meta[name="twitter:image"]', image);
+        const canonical = document.querySelector('link[rel="canonical"]');
+        if (canonical) canonical.href = url;
+      }
       const RIPPLE_MS = 250;
       let current = null;
       let pendingRoute = null;
       let navigationTimer = 0;
+      function clearPendingNavigation() {
+        clearTimeout(navigationTimer);
+        navigationTimer = 0;
+        pendingRoute = null;
+      }
       function applyRoute(route, fade) {
+        const previous = current;
         document.body.dataset.route = route;
         document.querySelectorAll(".page").forEach(page => {
           const show = page.id === route;
@@ -746,18 +870,32 @@
         });
         scrollTo(0, 0);
         current = route;
+        updateRouteMeta(route);
+        if (previous && previous !== route) {
+          const heading = document.querySelector(`#${route} h1`);
+          if (heading) heading.focus({ preventScroll: true });
+        }
         dispatchEvent(new CustomEvent("dhoni:route"));
       }
       function renderRoute() {
+        clearPendingNavigation();
         const hashRoute = location.hash.slice(1);
         const pathRoute = location.pathname.split("/").filter(Boolean)[0];
         const requested = routes.includes(hashRoute) ? hashRoute : pathRoute;
         const route = routes.includes(requested) ? requested : "home";
-        if (route === current) { document.body.dataset.route = route; return; }
+        if (route === current) {
+          document.body.dataset.route = route;
+          updateRouteMeta(route);
+          return;
+        }
         applyRoute(route, false);
       }
       function swapTo(route) {
-        if (route === current || route === pendingRoute) return;
+        if (route === current) {
+          clearPendingNavigation();
+          return;
+        }
+        if (route === pendingRoute) return;
         pendingRoute = route;
         clearTimeout(navigationTimer);
         const navigate = () => {
@@ -796,6 +934,93 @@
       }
       applyRoute(initial, false);
       window.__dhoniSwap = swapTo;
+    })();
+
+    (() => {
+      const root = document.documentElement;
+      const name = document.querySelector(".name");
+      const home = document.getElementById("home");
+      const hero = document.querySelector(".hero");
+      const isFallback = () => root.classList.contains("no-webgl");
+
+      function syncScrolled() {
+        document.body.classList.toggle("is-scrolled", scrollY > 12);
+      }
+      addEventListener("scroll", syncScrolled, { passive: true });
+      syncScrolled();
+
+      function fitWordmark() {
+        if (!isFallback() || home.hidden) return;
+        const available = name.parentElement.clientWidth;
+        const heroHeight = hero.getBoundingClientRect().height;
+        if (!available || !heroHeight) return;
+        name.style.fontSize = "100px";
+        const base = name.getBoundingClientRect();
+        if (!base.width || !base.height) return;
+        const maxHeight = heroHeight * 0.45;
+        const fontSize = Math.min(100 * available / base.width, 100 * maxHeight / base.height);
+        name.style.fontSize = `${fontSize}px`;
+        const rect = name.getBoundingClientRect();
+        let scale = 1;
+        if (rect.width > available + 0.5) scale = Math.min(scale, available / rect.width);
+        if (rect.height > maxHeight + 0.5) scale = Math.min(scale, maxHeight / rect.height);
+        if (scale < 1) name.style.fontSize = `${fontSize * scale}px`;
+      }
+      const fitSoon = () => requestAnimationFrame(fitWordmark);
+      addEventListener("resize", fitSoon, { passive: true });
+      addEventListener("dhoni:route", fitSoon);
+      addEventListener("dhoni:webgl-lost", fitSoon);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSoon);
+      fitSoon();
+
+      let tooltip = null;
+      let tooltipTimer = 0;
+      function getTooltip() {
+        if (tooltip) return tooltip;
+        tooltip = document.createElement("div");
+        tooltip.className = "project-tooltip";
+        tooltip.setAttribute("role", "tooltip");
+        tooltip.hidden = true;
+        document.body.appendChild(tooltip);
+        return tooltip;
+      }
+      function showFallbackTooltip(row) {
+        if (!isFallback()) return;
+        const text = (row.dataset.meta || "").trim();
+        if (!text) return;
+        const tip = getTooltip();
+        clearTimeout(tooltipTimer);
+        tip.textContent = text;
+        tip.hidden = false;
+        const rect = row.getBoundingClientRect();
+        const width = tip.offsetWidth;
+        const height = tip.offsetHeight;
+        const x = Math.min(innerWidth - width / 2 - 12, Math.max(width / 2 + 12, rect.left + rect.width / 2));
+        const y = Math.min(innerHeight - height - 12, rect.bottom + 10);
+        tip.style.left = `${x}px`;
+        tip.style.top = `${y}px`;
+        requestAnimationFrame(() => {
+          if (!tip.hidden) tip.classList.add("is-visible");
+        });
+      }
+      function hideFallbackTooltip() {
+        if (!tooltip) return;
+        tooltip.classList.remove("is-visible");
+        clearTimeout(tooltipTimer);
+        tooltipTimer = setTimeout(() => {
+          if (tooltip && !tooltip.classList.contains("is-visible")) tooltip.hidden = true;
+        }, 200);
+      }
+      document.querySelectorAll("#projects .project-row").forEach(row => {
+        row.addEventListener("pointerenter", () => showFallbackTooltip(row));
+        row.addEventListener("pointerleave", hideFallbackTooltip);
+        row.addEventListener("focusin", event => {
+          if (event.target.matches(":focus-visible")) showFallbackTooltip(row);
+        });
+        row.addEventListener("focusout", event => {
+          if (!row.contains(event.relatedTarget)) hideFallbackTooltip();
+        });
+      });
     })();
 
     (() => {
@@ -1063,37 +1288,77 @@
       }
 
       let program;
-      try {
+      let U;
+      let contextLost = false;
+      function createResources() {
+        gl.getExtension("OES_standard_derivatives");
         program = gl.createProgram();
         gl.attachShader(program, makeShader(gl.VERTEX_SHADER, vertexSource));
         gl.attachShader(program, makeShader(gl.FRAGMENT_SHADER, fragmentSource));
         gl.linkProgram(program);
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+        gl.useProgram(program);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        const position = gl.getAttribLocation(program, "a");
+        gl.enableVertexAttribArray(position);
+        gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+        const uniform = name => gl.getUniformLocation(program, name);
+        U = {
+          res: uniform("uRes"), scale: uniform("uScale"), time: uniform("uT"),
+          density: uniform("uDensity"), dash: uniform("uDash"), dashLen: uniform("uDashLen"), bright: uniform("uBright"),
+          falloff: uniform("uFalloff"),
+          floor: uniform("uFloor"), angle: uniform("uAng"), sphere: uniform("uSphere"),
+          cursor: uniform("uCursor"), wake: uniform("uWake"), cursorDir: uniform("uCursorDir"),
+          textGuards: uniform("uTextGuards[0]"), textGuardCount: uniform("uTextGuardCount"), pulses: uniform("uPulses[0]")
+        };
+      }
+      try {
+        createResources();
       } catch (error) {
         console.warn(error);
         noWebGL();
         return;
       }
 
-      gl.useProgram(program);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-      const position = gl.getAttribLocation(program, "a");
-      gl.enableVertexAttribArray(position);
-      gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-      const uniform = name => gl.getUniformLocation(program, name);
-      const U = {
-        res: uniform("uRes"), scale: uniform("uScale"), time: uniform("uT"),
-        density: uniform("uDensity"), dash: uniform("uDash"), dashLen: uniform("uDashLen"), bright: uniform("uBright"),
-        falloff: uniform("uFalloff"),
-        floor: uniform("uFloor"), angle: uniform("uAng"), sphere: uniform("uSphere"),
-        cursor: uniform("uCursor"), wake: uniform("uWake"), cursorDir: uniform("uCursorDir"),
-        textGuards: uniform("uTextGuards[0]"), textGuardCount: uniform("uTextGuardCount"), pulses: uniform("uPulses[0]")
-      };
       window.__bgInfo = () => ({
         linked: gl.getProgramParameter(program, gl.LINK_STATUS),
         log: gl.getProgramInfoLog(program),
         err: gl.getError()
+      });
+
+      canvas.addEventListener("webglcontextlost", event => {
+        event.preventDefault();
+        contextLost = true;
+        stop();
+        canvas.style.display = "none";
+        document.documentElement.classList.add("no-webgl");
+        hideProjectTooltip();
+        dispatchEvent(new CustomEvent("dhoni:webgl-lost"));
+      });
+      canvas.addEventListener("webglcontextrestored", () => {
+        try {
+          createResources();
+        } catch (error) {
+          console.warn(error);
+          noWebGL();
+          return;
+        }
+        contextLost = false;
+        canvas.style.display = "";
+        document.documentElement.classList.remove("no-webgl");
+        invalidateAnchorCache();
+        nameNeedsFit = true;
+        lastFitWidth = 0;
+        lastFitHeight = 0;
+        anchorDirty = true;
+        hasInitializedSphere = false;
+        lastDpr = 0;
+        pixelDivisor = BG.BASE_DIVISOR;
+        resetFrameStats(true);
+        measureSphere();
+        updateFlowFade();
+        start();
       });
 
       const reduceQuery = matchMedia("(prefers-reduced-motion: reduce)");
@@ -1107,6 +1372,9 @@
       let streamDensity = BG.STREAM_DENSITY;
       let anchorDirty = true;
       let nameNeedsFit = true;
+      let lastFitWidth = 0;
+      let lastFitHeight = 0;
+      let cachedHeroHeight = 0;
       let sphere = { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 };
       let sphereTarget = { ...sphere };
       const sphereVel = { x: 0, y: 0, r: 0, cssX: 0, cssY: 0, diameter: 0 };
@@ -1267,9 +1535,6 @@
         }
       }
 
-      let lastFitWidth = 0;
-      let lastFitHeight = 0;
-      let cachedHeroHeight = 0;
       function fitName() {
         if (!nameNeedsFit || document.getElementById("home").hidden) return;
         const viewportHeight = heroSection.getBoundingClientRect().height || canvas.clientHeight;
@@ -1463,9 +1728,9 @@
         tooltip.style.top = `${ry}px`;
       }
       function updateProjectTooltip(row) {
-        if (!row || document.body.dataset.route !== "projects" || focusPreview) { hideProjectTooltip(); return; }
+        if (!row || document.body.dataset.route !== "projects" || focusPreview || contextLost) { hideProjectTooltip(); return; }
         const meta = row.dataset.meta ? row.dataset.meta.trim() : "";
-        const text = meta || (row.tagName === "A" ? "open project →" : "");
+        const text = meta || (row.tagName === "A" ? "open project" : "");
         if (!text) { hideProjectTooltip(); return; }
         clearTimeout(tooltipHideTimer);
         tooltip.textContent = text;
@@ -1504,7 +1769,7 @@
           if (!row.contains(event.relatedTarget)) setHoveredProject(null);
         });
         row.addEventListener("keydown", event => {
-          if (event.key === "Enter" || event.key === " ") {
+          if (event.key === "Enter") {
             const marker = row.querySelector(".project-marker");
             if (marker && window.__dhoniStartRipple) {
               const rect = marker.getBoundingClientRect();
@@ -1860,6 +2125,7 @@
       let battery = null;
       let powerLimited = false;
       function canRender() {
+        if (contextLost) return false;
         if (document.hidden) return false;
         if (document.body.dataset.route === "home" && !heroVisible) return false;
         return true;
